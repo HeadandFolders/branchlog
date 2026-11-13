@@ -1,5 +1,5 @@
 import type { AiComment } from '@shared/ai-comments'
-import type { CanvasImage, MapPosition, RemovedTasks, Task } from '@shared/types'
+import type { CanvasImage, MapPosition, RemovedTasks, TopicState, Task } from '@shared/types'
 import { refreshChainStates } from './chain-states'
 import { hideDeleteNotice, showDeleteNotice } from './delete-notice'
 import { markLayoutRestore, prepareHistoryStep } from './layout-bridge'
@@ -27,6 +27,13 @@ interface HistoryApi {
   commit: (tasks: Task[]) => boolean
 }
 
+// One map step is either a set of task positions or the whole topic table set, so a hub drag and a
+// topic write share the day's undo stack instead of getting a second one.
+interface MapStep {
+  points: { before: MapPosition[]; after: MapPosition[] } | null
+  topics: { before: TopicState; after: TopicState } | null
+}
+
 interface Entry {
   before: Task[]
   after: Task[]
@@ -38,7 +45,7 @@ interface Entry {
   willCarry: boolean
   images: { before: CanvasImage[]; after: CanvasImage[] } | null
   comments: { before: AiComment[]; after: AiComment[] } | null
-  map: { before: MapPosition[]; after: MapPosition[] } | null
+  map: MapStep | null
 }
 
 const BURST = new Set([
@@ -63,6 +70,7 @@ let causeStamp = 0
 let restoreImages: ((images: CanvasImage[]) => void) | null = null
 let restoreComments: ((comments: AiComment[]) => void) | null = null
 let restoreMap: ((points: MapPosition[]) => void) | null = null
+let restoreTopics: ((state: TopicState) => void) | null = null
 let commentRemoval: ((removed: RemovedTasks, direction: 'undo' | 'redo') => void) | null = null
 let historyPrepare: (() => void) | null = null
 let depth = 0
@@ -224,7 +232,7 @@ function restore(
   removed: RemovedTasks | null,
   images: { before: CanvasImage[]; after: CanvasImage[] } | null,
   comments: { before: AiComment[]; after: AiComment[] } | null,
-  map: { before: MapPosition[]; after: MapPosition[] } | null,
+  map: MapStep | null,
   direction: 'undo' | 'redo',
 ): boolean {
   if (!api) return false
@@ -248,7 +256,8 @@ function restore(
     refreshChainStates(true)
     if (images) restoreImages?.(direction === 'undo' ? images.before : images.after)
     if (comments) restoreComments?.(direction === 'undo' ? comments.before : comments.after)
-    if (map) restoreMap?.(direction === 'undo' ? map.before : map.after)
+    if (map?.points) restoreMap?.(direction === 'undo' ? map.points.before : map.points.after)
+    if (map?.topics) restoreTopics?.(direction === 'undo' ? map.topics.before : map.topics.after)
     if (removed) commentRemoval?.(removed, direction)
     return true
   }
@@ -321,7 +330,10 @@ export function installHistoryKeys(): () => void {
     if (!(event.ctrlKey || event.metaKey) || event.altKey) return
     if (event.target instanceof Element && event.target.closest('[data-theme-lab]')) return
     // Fields that own their own text undo keep it: the day stack cannot undo what it never recorded.
-    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
+    // A field with nothing in it has no native undo state to protect, and the empty-day composer is
+    // such a field that also holds focus whenever the day has no rows left.
+    const field = event.target
+    if ((field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) && field.value !== '') return
     const key = event.key.toLowerCase()
     const undo = key === 'z' && !event.shiftKey
     const redo = (key === 'z' && event.shiftKey) || (key === 'y' && event.ctrlKey && !event.metaKey && !event.shiftKey)
@@ -355,11 +367,24 @@ export function setMapRestorer(fn: ((points: MapPosition[]) => void) | null): vo
   restoreMap = fn
 }
 
+export function setTopicRestorer(fn: ((state: TopicState) => void) | null): void {
+  restoreTopics = fn
+}
+
 function clonePoints(points: MapPosition[]): MapPosition[] {
   return points.map((point) => ({ ...point }))
 }
 
-export function pushMapHistory(before: MapPosition[], after: MapPosition[]): void {
+function cloneTopicState(state: TopicState): TopicState {
+  return {
+    topics: state.topics.map((topic) => ({ ...topic })),
+    links: state.links.map((link) => ({ ...link })),
+    positions: state.positions.map((position) => ({ ...position })),
+  }
+}
+
+// One entry per map write: task positions in one shape, the topic tables in another.
+function pushMapStep(map: MapStep): void {
   if (!api) return
   const state = api.get()
   undoStack.push({
@@ -373,10 +398,29 @@ export function pushMapHistory(before: MapPosition[], after: MapPosition[]): voi
     willCarry: false,
     images: null,
     comments: null,
-    map: { before: clonePoints(before), after: clonePoints(after) },
+    map,
   })
   if (undoStack.length > 200) undoStack.shift()
   redoStack.length = 0
+}
+
+// A re-arrange moves hubs along with rows, so one step can carry both table sets.
+export function pushMapHistory(
+  before: MapPosition[],
+  after: MapPosition[],
+  topics?: { before: TopicState; after: TopicState },
+): void {
+  pushMapStep({
+    points: { before: clonePoints(before), after: clonePoints(after) },
+    topics: topics ? { before: cloneTopicState(topics.before), after: cloneTopicState(topics.after) } : null,
+  })
+}
+
+export function pushTopicHistory(before: TopicState, after: TopicState): void {
+  pushMapStep({
+    points: null,
+    topics: { before: cloneTopicState(before), after: cloneTopicState(after) },
+  })
 }
 
 export function setCommentRemovalHandler(fn: (removed: RemovedTasks, direction: 'undo' | 'redo') => void): void {

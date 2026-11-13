@@ -386,6 +386,13 @@ export function setBriefAlwaysInclude(id: string, on: boolean): Brief {
   return requireBrief(id)
 }
 
+export function setBriefName(id: string, name: string, updatedAt: string): Brief {
+  const db = getDatabase()
+  const result = db.prepare('UPDATE aiBriefs SET name = ?, updatedAt = ? WHERE id = ?').run(name, updatedAt, id)
+  if (result.changes !== 1) throw new Error('Invalid brief')
+  return requireBrief(id)
+}
+
 function requireBrief(id: string): Brief {
   const brief = getBrief(id)
   if (!brief) throw new Error('Invalid brief')

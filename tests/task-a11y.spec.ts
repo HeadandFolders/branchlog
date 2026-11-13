@@ -28,7 +28,9 @@ test.describe('editor access', () => {
     await expect(task).toHaveAttribute('aria-multiline', 'true')
     await page.keyboard.press('Escape')
     let outline = ''
-    for (let step = 0; step < 12; step += 1) {
+    // One row is a long cycle: its own controls, the canvas attribution, then the whole top bar
+    // (menu, day note, date picker, prev/next) before the tab order wraps back to the next field.
+    for (let step = 0; step < 24; step += 1) {
       await page.keyboard.press('Tab')
       outline = await page.evaluate(() => {
         const element = document.activeElement

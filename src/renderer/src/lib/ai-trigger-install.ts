@@ -132,7 +132,7 @@ export function installAiTrigger(): () => void {
     const task = notebook.tasks.find((item) => item.id === taskId)
     if (!task) return false
     const split = splitRequestPrefix(task.text)
-    if (!split.isRequest || split.body.trim() === '') return false
+    if (!split.isRequest) return false
     const options = triggerOptions()
     if (!options.enabled) return false
     const key = `${task.id}|${task.text}`

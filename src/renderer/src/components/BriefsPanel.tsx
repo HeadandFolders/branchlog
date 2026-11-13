@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { BRIEFS_MAX_CHARS_RANGE, type BriefResult } from '@shared/ai-briefs'
+import { BriefNameField } from './BriefNameField'
 import { reloadBriefs, useBriefs } from '../store/briefs'
 import '../styles/briefs.css'
 
@@ -14,24 +15,21 @@ export function BriefsPanel() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  const run = useCallback(
-    async (action: () => Promise<BriefResult>): Promise<void> => {
-      setBusy(true)
-      setError('')
-      try {
-        const result = await action()
-        const message = failureText(result)
-        if (message !== '') setError(message)
-        await reloadBriefs()
-      } catch (err) {
-        console.error(err)
-        setError('That did not work.')
-      } finally {
-        setBusy(false)
-      }
-    },
-    [],
-  )
+  const run = useCallback(async (action: () => Promise<BriefResult>): Promise<void> => {
+    setBusy(true)
+    setError('')
+    try {
+      const result = await action()
+      const message = failureText(result)
+      if (message !== '') setError(message)
+      await reloadBriefs()
+    } catch (err) {
+      console.error(err)
+      setError('That did not work.')
+    } finally {
+      setBusy(false)
+    }
+  }, [])
 
   const commitMaxChars = (raw: string): void => {
     const parsed = Number.parseInt(raw, 10)
@@ -43,11 +41,12 @@ export function BriefsPanel() {
   }
 
   return (
-    <section className="briefs" aria-label="Briefs">
-      <h3 className="briefs-title">Briefs</h3>
+    <section className="briefs" aria-label="Project briefs">
+      <h3 className="briefs-title">Project briefs</h3>
       <p className="ai-settings-note">
         Your own project notes, read from the files where they live. The AI gets them as reference only and never
-        writes to them.
+        writes to them. The name is yours to type: it is what you put after an @ in a task, or in the note under the
+        date, to point the AI at this brief.
       </p>
       <div className="briefs-links">
         <button
@@ -88,7 +87,11 @@ export function BriefsPanel() {
           {briefs.map((brief) => (
             <li className="briefs-item" key={brief.id} data-brief={brief.name}>
               <div className="briefs-item-head">
-                <span className="briefs-item-name">{brief.name}</span>
+                <BriefNameField
+                  name={brief.name}
+                  disabled={busy}
+                  save={(next) => run(() => window.branchlog.briefs.rename(brief.id, next))}
+                />
                 {brief.stale ? (
                   <span className="briefs-badge" data-brief-stale="true">
                     changed on disk

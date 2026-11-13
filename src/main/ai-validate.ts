@@ -11,6 +11,7 @@ import {
   type KeptRangesInput,
   type RemovedComments,
 } from '@shared/ai-comments'
+import type { OrganizeInput } from '@shared/types'
 import { requireCoordinate, requireDateKey, requireId, requireRecord, requireText } from './validate'
 
 export function parseCommentRequest(value: unknown): CommentRequest {
@@ -39,6 +40,13 @@ export function parseAskAiInput(value: unknown): AskAiInput {
 
 export function parseAiCancel(value: unknown): string {
   return requireId(value)
+}
+
+// The map's "Organize with AI" batch needs nothing from the page but its own request id: main reads
+// the notebook itself, so no task text crosses the bridge to be echoed back as a suggestion.
+export function parseOrganizeInput(value: unknown): OrganizeInput {
+  const input = requireRecord(value)
+  return { requestId: requireId(input.requestId) }
 }
 
 export function parseCommentReply(value: unknown): CommentReplyInput {
@@ -79,7 +87,7 @@ export function parseKeptRangesInput(value: unknown): KeptRangesInput {
   return { commentId, replyId, keptRanges }
 }
 
-function parseCreatedAt(value: unknown): string {
+export function parseCreatedAt(value: unknown): string {
   if (typeof value !== 'string' || value.length === 0 || value.length > 40 || Number.isNaN(Date.parse(value))) {
     throw new Error('Invalid comment')
   }

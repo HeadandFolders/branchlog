@@ -2,8 +2,9 @@ import { BRIEFS_MAX_CHARS_RANGE } from '@shared/ai-briefs'
 import { parseAiSettings, parseBaseUrl, type AiSettings } from '@shared/ai-settings'
 import { BRANCH_MIN_WIDTH } from '@shared/branch-size'
 import { DAY_NOTE_MAX_CHARS } from '@shared/day-note'
+import { TOPIC_COLOR_LABELS, TOPIC_NAME_MAX_CHARS } from '@shared/map-topics'
 import { parseThemeDocument, type ThemeDocument } from '@shared/theme'
-import { parseRemovedComments } from './ai-validate'
+import { parseCreatedAt, parseRemovedComments } from './ai-validate'
 import type {
   CarryLink,
   CreateBranchInput,
@@ -16,10 +17,20 @@ import type {
   ImageSizeInput,
   LayoutCommit,
   LayoutPoint,
+  MapLayoutMode,
   MapPosition,
   ParentLink,
   RemovedTasks,
   Task,
+  Topic,
+  TopicAssignInput,
+  TopicColor,
+  TopicCreateInput,
+  TopicDismissInput,
+  TopicLink,
+  TopicPosition,
+  TopicRenameInput,
+  TopicState,
   UpdateTaskInput,
 } from '@shared/types'
 
@@ -479,6 +490,14 @@ export function parseBriefFlag(value: unknown): { id: string; on: boolean } {
   return { id: requireId(input.id), on: parseFlag(input.on) }
 }
 
+// The name rules belong to src/shared/ai-briefs.ts, which is where the message the panel shows comes
+// from, so this only has to prove a string arrived.
+export function parseBriefRename(value: unknown): { id: string; name: string } {
+  const input = requireRecord(value)
+  if (typeof input.name !== 'string') throw new Error('Invalid request')
+  return { id: requireId(input.id), name: input.name }
+}
+
 export function parseBriefsMaxChars(value: unknown): number {
   if (
     typeof value !== 'number' ||
@@ -500,6 +519,98 @@ export function parseReplaceDay(value: unknown): { date: string; tasks: Task[] }
   return { date, tasks }
 }
 
+const MAP_LAYOUT_MODES = ['mind', 'timeline']
+
+export function parseMapLayoutMode(value: unknown): MapLayoutMode {
+  if (typeof value !== 'string' || !MAP_LAYOUT_MODES.includes(value)) throw new Error('Invalid layout')
+  return value as MapLayoutMode
+}
+
+function requireTopicColor(value: unknown): TopicColor {
+  const entry = TOPIC_COLOR_LABELS.find((option) => option.id === value)
+  if (!entry) throw new Error('Invalid topic color')
+  return entry.id
+}
+
+// A topic name is one line of a headline length: trimmed, never empty, never a nul.
+function requireTopicName(value: unknown): string {
+  if (typeof value !== 'string' || value.includes('\0') || value.length > TOPIC_NAME_MAX_CHARS * 4) {
+    throw new Error('Invalid topic name')
+  }
+  return value.trim()
+}
+
+export function parseTopicId(value: unknown): string {
+  return requireId(value)
+}
+
+export function parseTopicCreate(value: unknown): TopicCreateInput {
+  const input = requireRecord(value)
+  return { id: requireId(input.id), name: requireTopicName(input.name), color: requireTopicColor(input.color) }
+}
+
+export function parseTopicRename(value: unknown): TopicRenameInput {
+  const input = requireRecord(value)
+  return { id: requireId(input.id), name: requireTopicName(input.name), color: requireTopicColor(input.color) }
+}
+
+export function parseTopicAssign(value: unknown): TopicAssignInput {
+  const input = requireRecord(value)
+  const topicId = input.topicId === null ? null : requireId(input.topicId)
+  return { chainId: requireId(input.chainId), topicId }
+}
+
+// A dismissal names the pair the model offered, so the topic may be one that does not exist yet.
+export function parseTopicDismiss(value: unknown): TopicDismissInput {
+  const input = requireRecord(value)
+  return { chainId: requireId(input.chainId), topicName: requireTopicName(input.topicName) }
+}
+
+function parseTopic(value: unknown): Topic {
+  const input = requireRecord(value)
+  return {
+    id: requireId(input.id),
+    name: requireTopicName(input.name),
+    color: requireTopicColor(input.color),
+    createdAt: parseCreatedAt(input.createdAt),
+  }
+}
+
+function parseTopicLink(value: unknown): TopicLink {
+  const input = requireRecord(value)
+  return { chainId: requireId(input.chainId), topicId: requireId(input.topicId) }
+}
+
+function parseTopicPosition(value: unknown): TopicPosition {
+  const input = requireRecord(value)
+  return { topicId: requireId(input.topicId), x: requireCoordinate(input.x), y: requireCoordinate(input.y) }
+}
+
+// The undo payload: the whole small table set, so one step can put it back exactly.
+export function parseTopicState(value: unknown): TopicState {
+  const input = requireRecord(value)
+  if (!Array.isArray(input.topics) || input.topics.length > 500) throw new Error('Invalid request')
+  if (!Array.isArray(input.links) || input.links.length > 20_000) throw new Error('Invalid request')
+  if (!Array.isArray(input.positions) || input.positions.length > 500) throw new Error('Invalid request')
+  const topics = input.topics.map(parseTopic)
+  if (new Set(topics.map((topic) => topic.id)).size !== topics.length) throw new Error('Invalid topic')
+  const topicIds = new Set(topics.map((topic) => topic.id))
+  const links = input.links.map(parseTopicLink)
+  if (new Set(links.map((link) => link.chainId)).size !== links.length) throw new Error('Invalid topic')
+  if (links.some((link) => !topicIds.has(link.topicId))) throw new Error('Invalid topic')
+  const positions = input.positions.map(parseTopicPosition)
+  if (new Set(positions.map((point) => point.topicId)).size !== positions.length) throw new Error('Invalid topic')
+  if (positions.some((point) => !topicIds.has(point.topicId))) throw new Error('Invalid topic')
+  return { topics, links, positions }
+}
+
+export function parseTopicPositions(value: unknown): TopicPosition[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 500) throw new Error('Invalid position')
+  const points = value.map(parseTopicPosition)
+  if (new Set(points.map((point) => point.topicId)).size !== points.length) throw new Error('Invalid topic')
+  return points
+}
+
 export {
   parseAiCancel,
   parseAskAiInput,
@@ -509,5 +620,6 @@ export {
   parseCommentStatus,
   parseCommentProject,
   parseKeptRangesInput,
+  parseOrganizeInput,
   parseRemovedComments,
 } from './ai-validate'

@@ -23,7 +23,8 @@ const current: Task = {
 }
 const comment: AiComment = {
   id: 'answer', taskId: 'branch', side: 'right', type: 'remark', text: 'Start with an outline.',
-  status: 'open', keptRanges: '[[0,5]]', x: 0, y: 0, createdAt: '2026-11-09T10:00:00.000Z', replies: [],
+  status: 'open', keptRanges: '[[0,5]]', x: 0, y: 0, createdAt: '2026-11-09T10:00:00.000Z',
+  projectId: null, projectPinned: false, replies: [],
 }
 
 test.afterEach(() => cancelAiFlights())

@@ -103,12 +103,18 @@ export interface RefCandidate {
 export const REQUEST_REF: RefCandidate = { kind: 'request', name: RESERVED_BRIEF_NAME }
 
 // The request row is the thing a person types most often by marker, and '@r' can never be a brief, so
-// it leads the list; briefs follow in name order, which is how the panel lists them too.
-export function refCandidates(query: string, names: readonly string[]): RefCandidate[] {
+// it leads the list; briefs follow in name order, which is how the panel lists them too. A note under
+// the date asks for no row, so '@r' is not on offer there — only the briefs are.
+export function refCandidates(
+  query: string,
+  names: readonly string[],
+  includeRequest = true,
+): RefCandidate[] {
   const briefs = matchable(names)
     .filter((name) => normalizeBriefName(name).startsWith(query))
     .sort(compareNormalized)
     .map((name) => ({ kind: 'brief' as const, name }))
+  if (!includeRequest) return briefs
   return normalizeBriefName(RESERVED_BRIEF_NAME).startsWith(query) ? [REQUEST_REF, ...briefs] : briefs
 }
 

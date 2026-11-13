@@ -42,8 +42,10 @@ import {
   isImageResult,
   isMapData,
   isMenuAction,
+  isOrganizeResult,
   isTask,
   isTaskChainStateList,
+  isTopicWriteResult,
   isWriteResult,
   type Ack,
   type AiConnectionResult,
@@ -62,11 +64,21 @@ import {
   type ImageSizeInput,
   type LayoutCommit,
   type MapData,
+  type MapLayoutMode,
   type MapPosition,
+  type OrganizeInput,
+  type OrganizeResult,
   type RemovedTasks,
   type Task,
   type TaskDropInput,
   type ThemeWriteResult,
+  type TopicAssignInput,
+  type TopicCreateInput,
+  type TopicDismissInput,
+  type TopicPosition,
+  type TopicRenameInput,
+  type TopicState,
+  type TopicWriteResult,
   type UpdateTaskInput,
   type WriteResult,
 } from '@shared/types'
@@ -84,6 +96,10 @@ function readWriteResult(value: unknown): WriteResult {
 
 function readBriefResult(value: unknown): BriefResult {
   return isBriefResult(value) ? value : { ok: false, message: 'Could not complete that request' }
+}
+
+function readTopicWrite(value: unknown): TopicWriteResult {
+  return isTopicWriteResult(value) ? value : { ok: false, state: null, message: 'Could not save that topic.' }
 }
 
 function readTheme(): ThemeDocument {
@@ -175,6 +191,31 @@ const api: BranchlogApi = {
       return { ok: true }
     },
   },
+  topics: {
+    create: async (input: TopicCreateInput): Promise<TopicWriteResult> =>
+      readTopicWrite(await ipcRenderer.invoke('topics:create', input)),
+    rename: async (input: TopicRenameInput): Promise<TopicWriteResult> =>
+      readTopicWrite(await ipcRenderer.invoke('topics:rename', input)),
+    remove: async (id: string): Promise<TopicWriteResult> =>
+      readTopicWrite(await ipcRenderer.invoke('topics:remove', id)),
+    assign: async (input: TopicAssignInput): Promise<TopicWriteResult> =>
+      readTopicWrite(await ipcRenderer.invoke('topics:assign', input)),
+    dismiss: async (input: TopicDismissInput): Promise<Ack> => {
+      const value: unknown = await ipcRenderer.invoke('topics:dismiss', input)
+      if (!isAck(value) || !value.ok) return { ok: false }
+      return { ok: true }
+    },
+    replaceSync: (state: TopicState): Ack => {
+      const value: unknown = ipcRenderer.sendSync('topics:replace', state)
+      if (!isTopicWriteResult(value) || !value.ok) return { ok: false }
+      return { ok: true }
+    },
+    savePositionsSync: (positions: TopicPosition[]): Ack => {
+      const value: unknown = ipcRenderer.sendSync('topics:savePositions', positions)
+      if (!isAck(value) || !value.ok) return { ok: false }
+      return { ok: true }
+    },
+  },
   images: {
     listByDate: async (date) => {
       const value: unknown = await ipcRenderer.invoke('images:listByDate', date)
@@ -236,6 +277,12 @@ const api: BranchlogApi = {
       if (!isAck(value) || !value.ok) return { ok: false }
       return { ok: true }
     },
+    mapLayout: (): MapLayoutMode => ipcRenderer.sendSync('settings:mapLayout') === 'timeline' ? 'timeline' : 'mind',
+    setMapLayout: (mode: MapLayoutMode): Ack => {
+      const value: unknown = ipcRenderer.sendSync('settings:setMapLayout', mode)
+      if (!isAck(value) || !value.ok) return { ok: false }
+      return { ok: true }
+    },
     theme: () => readTheme(),
     setTheme: (theme: ThemeDocument): ThemeWriteResult => {
       const value: unknown = ipcRenderer.sendSync('settings:setTheme', theme)
@@ -289,6 +336,10 @@ const api: BranchlogApi = {
       const value: unknown = await ipcRenderer.invoke('ai:ask', input)
       return isAiCommentResult(value) ? value : { kind: 'none' }
     },
+    organize: async (input: OrganizeInput): Promise<OrganizeResult> => {
+      const value: unknown = await ipcRenderer.invoke('ai:organize', input)
+      return isOrganizeResult(value) ? value : { kind: 'none' }
+    },
     cancel: (requestId: string): void => {
       ipcRenderer.send('ai:cancel', requestId)
     },
@@ -337,6 +388,8 @@ const api: BranchlogApi = {
       readBriefResult(await ipcRenderer.invoke('briefs:setEnabled', { id, on })),
     setAlwaysInclude: async (id: string, on: boolean): Promise<BriefResult> =>
       readBriefResult(await ipcRenderer.invoke('briefs:setAlwaysInclude', { id, on })),
+    rename: async (id: string, name: string): Promise<BriefResult> =>
+      readBriefResult(await ipcRenderer.invoke('briefs:setName', { id, name })),
     maxCharsSync: (): number => {
       const value: unknown = ipcRenderer.sendSync('briefs:maxChars')
       return typeof value === 'number' && Number.isInteger(value) ? value : DEFAULT_BRIEFS_MAX_CHARS

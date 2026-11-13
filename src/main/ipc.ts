@@ -2,7 +2,7 @@ import { BrowserWindow, dialog, ipcMain, nativeTheme } from 'electron'
 import { tempMark, tempMs } from '@shared/temp-timing'
 import { themeBackground, type ThemeDocument } from '@shared/theme'
 import { DEFAULT_BRIEFS_MAX_CHARS, type BriefResult } from '@shared/ai-briefs'
-import type { Ack, ContinuationWriteResult, WriteResult } from '@shared/types'
+import type { Ack, ContinuationWriteResult, TopicWriteResult, WriteResult } from '@shared/types'
 import { createContinuation, listContinuations, searchEarlierTasks } from './continuation'
 import { installAiRequestIpc } from './ai-request-ipc'
 import { cancelAiFlights } from './ai-flight'
@@ -19,7 +19,7 @@ import {
   setCommentStatus,
   setKeptRanges,
 } from './ai-store'
-import { briefErrorMessage, linkFiles, linkFolder, listBriefViews, refreshBrief } from './briefs'
+import { briefErrorMessage, linkFiles, linkFolder, listBriefViews, refreshBrief, renameBrief } from './briefs'
 import { readDayNote, writeDayNote } from './day-note'
 import { getDatabase } from './database'
 import { listModels } from './lm-studio'
@@ -34,14 +34,26 @@ import {
   readBriefsMaxChars,
   readHighlightCarried,
   readMapExpandChains,
+  readMapLayout,
   readSwipeToPan,
   writeAutoSeparate,
   writeBriefsMaxChars,
   writeHighlightCarried,
   writeMapExpandChains,
+  writeMapLayout,
   writeSwipeToPan,
 } from './settings'
 import { readTheme, writeTheme } from './theme-store'
+import {
+  assignChain,
+  createTopic,
+  deleteTopic,
+  dismissTopicSuggestion,
+  renameTopic,
+  replaceTopicState,
+  saveTopicPositions,
+  topicErrorMessage,
+} from './topic-store'
 import { carryOnDemand, takeStartupCarry } from './carry-schedule'
 import { listTaskChainStates } from './task-state'
 import { deleteTask, restoreRemoved } from './task-tree'
@@ -50,6 +62,7 @@ import {
   parseAiSettingsPayload,
   parseBriefFlag,
   parseBriefId,
+  parseBriefRename,
   parseBriefsMaxChars,
   parseCommentReplace,
   parseCommentProject,
@@ -67,11 +80,19 @@ import {
   parseKeptRangesInput,
   parseLayoutCommit,
   parseFlag,
+  parseMapLayoutMode,
   parseMapPositions,
   parseRemovedComments,
   parseRemovedTasks,
   parseTaskDrop,
   parseTheme,
+  parseTopicAssign,
+  parseTopicCreate,
+  parseTopicDismiss,
+  parseTopicId,
+  parseTopicPositions,
+  parseTopicRename,
+  parseTopicState,
   parseReplaceDay,
   parseTaskIds,
   parseUpdateTask,
@@ -96,6 +117,16 @@ function writeBriefResult(run: () => void): BriefResult {
   } catch (error) {
     console.error(error)
     return { ok: false, message: briefErrorMessage(error) }
+  }
+}
+
+// A topic write answers with the whole small table set, so the page never has to guess what landed.
+function topicWriteResult(run: () => TopicWriteResult): TopicWriteResult {
+  try {
+    return run()
+  } catch (error) {
+    console.error(error)
+    return { ok: false, state: null, message: topicErrorMessage(error) }
   }
 }
 
@@ -247,6 +278,49 @@ export function installIpc(): void {
       console.error('map:savePositions', error)
       if (error instanceof Error && error.message.startsWith('Invalid')) throw new Error(error.message)
       return { ok: false }
+    }
+  })
+
+  ipcMain.handle('topics:create', (_event, payload: unknown) => {
+    return topicWriteResult(() => createTopic(parseTopicCreate(payload)))
+  })
+
+  ipcMain.handle('topics:rename', (_event, payload: unknown) => {
+    return topicWriteResult(() => renameTopic(parseTopicRename(payload)))
+  })
+
+  ipcMain.handle('topics:remove', (_event, payload: unknown) => {
+    return topicWriteResult(() => deleteTopic(parseTopicId(payload)))
+  })
+
+  ipcMain.handle('topics:assign', (_event, payload: unknown) => {
+    return topicWriteResult(() => assignChain(parseTopicAssign(payload)))
+  })
+
+  // A dismissal only remembers that the person said no to one offer. It writes no topic, no link and
+  // no task, so it needs no undo step: nothing about the notebook changed.
+  ipcMain.handle('topics:dismiss', (_event, payload: unknown) => {
+    try {
+      dismissTopicSuggestion(parseTopicDismiss(payload))
+      return { ok: true }
+    } catch (error) {
+      console.error('topics:dismiss', error)
+      return failure(error)
+    }
+  })
+
+  // Undo hands back the rows the user had, so one step lands the whole set again.
+  ipcMain.on('topics:replace', (event, payload: unknown) => {
+    event.returnValue = topicWriteResult(() => replaceTopicState(parseTopicState(payload)))
+  })
+
+  ipcMain.on('topics:savePositions', (event, payload: unknown) => {
+    try {
+      saveTopicPositions(parseTopicPositions(payload))
+      event.returnValue = { ok: true }
+    } catch (error) {
+      console.error('topics:savePositions', error)
+      event.returnValue = failure(error)
     }
   })
 
@@ -480,6 +554,24 @@ export function installIpc(): void {
     }
   })
 
+  ipcMain.on('settings:mapLayout', (event) => {
+    try {
+      event.returnValue = readMapLayout()
+    } catch (error) {
+      console.error(error)
+      event.returnValue = 'mind'
+    }
+  })
+
+  ipcMain.on('settings:setMapLayout', (event, payload: unknown) => {
+    try {
+      writeMapLayout(parseMapLayoutMode(payload))
+      event.returnValue = { ok: true }
+    } catch (error) {
+      event.returnValue = failure(error)
+    }
+  })
+
   ipcMain.on('layout:commit', (event, payload: unknown) => {
     try {
       commitLayout(parseLayoutCommit(payload))
@@ -630,6 +722,11 @@ export function installIpc(): void {
   ipcMain.handle('briefs:setAlwaysInclude', (_event, payload: unknown) => {
     const input = parseBriefFlag(payload)
     return writeBriefResult(() => setBriefAlwaysInclude(input.id, input.on))
+  })
+
+  ipcMain.handle('briefs:setName', (_event, payload: unknown) => {
+    const input = parseBriefRename(payload)
+    return writeBriefResult(() => renameBrief(input.id, input.name))
   })
 
   ipcMain.handle('briefs:remove', (_event, payload: unknown) => {

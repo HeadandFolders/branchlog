@@ -3,6 +3,40 @@ import { BRANCH_WIDTH } from '../shared/branch-size.ts'
 import { migrateAi } from './migrate-ai.ts'
 import { migrateImages } from './migrate-images.ts'
 import { migrateTasks } from './migrate.ts'
+import { pruneTopicLinks } from './topic-chain.ts'
+
+export const TOPIC_TABLES = `
+CREATE TABLE IF NOT EXISTS topics (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  color TEXT NOT NULL DEFAULT 'accent-dot'
+    CHECK (color IN ('accent-dot', 'carried', 'edge-ai', 'finished-later', 'dropped')),
+  createdAt TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_topics_name ON topics(name COLLATE NOCASE);
+
+CREATE TABLE IF NOT EXISTS chainTopics (
+  chainId TEXT PRIMARY KEY,
+  topicId TEXT NOT NULL REFERENCES topics(id) ON DELETE CASCADE,
+  createdAt TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_chain_topics_topic ON chainTopics(topicId);
+
+CREATE TABLE IF NOT EXISTS topicPositions (
+  topicId TEXT PRIMARY KEY REFERENCES topics(id) ON DELETE CASCADE,
+  x REAL NOT NULL,
+  y REAL NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS topicDismissals (
+  chainId TEXT NOT NULL,
+  topicName TEXT NOT NULL,
+  createdAt TEXT NOT NULL,
+  PRIMARY KEY (chainId, topicName)
+);
+`
 
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS tasks (
@@ -109,6 +143,8 @@ CREATE TABLE IF NOT EXISTS mapPositions (
   y REAL NOT NULL
 );
 
+${TOPIC_TABLES}
+
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -125,4 +161,6 @@ export function applySchema(db: Database.Database, timed?: (step: string, ms: nu
   step('migrate', () => migrateTasks(db))
   step('migrate-ai', () => migrateAi(db))
   step('migrate-images', () => migrateImages(db))
+  // Undo is gone with the last session, so an assignment no copy can answer to never comes back.
+  step('topics-prune', () => pruneTopicLinks(db))
 }

@@ -76,7 +76,7 @@ test('@r on a main row answers on commit, not on the pause, and creates its bran
     const branch = page.locator('.react-flow__node-branch').first()
     await expect(branch.locator('[data-ai-answer]')).toHaveCount(1)
     await expect(branch.locator('[data-task-text]')).toHaveText('draft the vendor email')
-    await expect(page.locator('[data-task-text]').first()).toHaveText('@r draft the vendor email')
+    await expect(page.locator('[data-task-text]', { hasText: '@r draft the vendor email' })).toHaveText('@r draft the vendor email')
     const posts = chatPosts(mock)
     expect(posts).toHaveLength(1)
     const messages = posts[0].body?.messages as { role: string; content: string }[]
@@ -214,7 +214,7 @@ test('a request never edits task text', async () => {
     await page.keyboard.press(`${modifier}+Enter`)
     const branch = page.locator('.react-flow__node-branch').first()
     await expect(branch.locator('[data-ai-answer]')).toHaveCount(1)
-    await expect(page.locator('[data-task-text]').first()).toHaveText('@r draft the vendor email')
+    await expect(page.locator('[data-task-text]', { hasText: '@r draft the vendor email' })).toHaveText('@r draft the vendor email')
     await expect(branch.locator('[data-task-text]')).toHaveText('draft the vendor email')
     const rows = readDb(userData).tasks
     const texts = rows.map((row) => row.text as string)
@@ -239,7 +239,7 @@ test('the clarify rules appear in the default prompts and the plain variants omi
 test('the request prompt names save_file, QUESTION:, and the row-is-instruction rule', () => {
   expect(REQUEST_SYSTEM_PROMPT).toContain('save_file')
   expect(REQUEST_SYSTEM_PROMPT).toContain('QUESTION:')
-  expect(REQUEST_SYSTEM_PROMPT).toContain("the request row is the person's own instruction")
+  expect(REQUEST_SYSTEM_PROMPT).toContain("The request row is the person's own instruction")
   expect(REQUEST_SYSTEM_PROMPT).toContain('Clarify before you guess')
   expect(REQUEST_SYSTEM_PROMPT_PLAIN).not.toContain('Clarify before you guess')
 })

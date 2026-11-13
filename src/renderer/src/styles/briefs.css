@@ -65,8 +65,31 @@
 }
 
 .briefs-item-name {
+  box-sizing: border-box;
+  flex: 1 1 160px;
+  min-width: 0;
+  margin: 0;
+  padding: 1px 7px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
   color: var(--text);
+  font: inherit;
   font-size: 13px;
+}
+
+.briefs-item-name:hover:enabled {
+  border-color: var(--line);
+}
+
+.briefs-item-name:focus-visible {
+  border-color: var(--ai-line);
+  outline: 1px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.briefs-item-name:disabled {
+  color: var(--text-faint);
 }
 
 .briefs-badge {

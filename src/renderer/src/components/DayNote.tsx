@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { DAY_NOTE_MAX_CHARS } from '@shared/day-note'
-import { useDayNote } from '../store/day-note'
+import { takeNoteCaret, useDayNote } from '../store/day-note'
 import { useNotebook } from '../store/notebook'
 import '../styles/day-note.css'
 
@@ -26,6 +26,13 @@ export function DayNote() {
     if (!element) return
     element.style.height = 'auto'
     element.style.height = `${element.scrollHeight}px`
+    // A reference accept rewrites the whole line, so the caret it was sitting on comes back with the
+    // text it belongs to, after React has painted that text.
+    const caret = takeNoteCaret(text)
+    if (caret !== null) {
+      element.setSelectionRange(caret, caret)
+      return
+    }
     if (!opening.current) return
     opening.current = false
     element.focus({ preventScroll: true })

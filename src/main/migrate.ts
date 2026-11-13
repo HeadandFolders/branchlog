@@ -33,9 +33,14 @@ const TASKS_INDEXES = `
 CREATE INDEX IF NOT EXISTS idx_tasks_date ON tasks(dateCreated, side, orderIndex);
 CREATE INDEX IF NOT EXISTS idx_tasks_parent ON tasks(parentId);
 CREATE INDEX IF NOT EXISTS idx_tasks_completed ON tasks(dateCompleted);
-CREATE INDEX IF NOT EXISTS idx_tasks_project ON tasks(projectId);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_tasks_chain_date ON tasks(chainId, dateCreated);
 CREATE INDEX IF NOT EXISTS idx_tasks_carried_from ON tasks(carriedFromId);
+`
+
+// Created only after ensureProjectColumn adds the column: an old tasks table has no projectId, and
+// CREATE INDEX fails on a missing column even with IF NOT EXISTS.
+const TASKS_PROJECT_INDEX = `
+CREATE INDEX IF NOT EXISTS idx_tasks_project ON tasks(projectId);
 `
 
 // A migrated column cannot gain a foreign key through ALTER, so the delete that would have cascaded
@@ -132,7 +137,7 @@ function ensureProjectColumn(db: Database.Database): void {
   if (!taskColumns(db).has('projectHoldDismissed')) {
     db.exec('ALTER TABLE tasks ADD COLUMN projectHoldDismissed INTEGER NOT NULL DEFAULT 0')
   }
-  db.exec(TASKS_INDEXES)
+  db.exec(TASKS_PROJECT_INDEX)
   if (!projectForeignKey(db)) db.exec(CLEAR_PROJECT_ON_BRIEF_DELETE)
 }
 

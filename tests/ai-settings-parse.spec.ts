@@ -6,7 +6,7 @@ import {
   parseBaseUrl,
 } from '../src/shared/ai-settings'
 
-test('the defaults are off, localhost, first model, 30 per day, 2500 ms, 8000 chars, 5 minutes, thinking on, 8192 tokens', () => {
+test('the defaults are off, localhost, first model, 30 per day, 2500 ms, 8000 chars, 5 minutes, thinking on, 8192 tokens, clarifying and no remark on requests', () => {
   expect(defaultAiSettings()).toEqual({
     enabled: false,
     baseUrl: 'http://localhost:1234/v1',
@@ -17,6 +17,8 @@ test('the defaults are off, localhost, first model, 30 per day, 2500 ms, 8000 ch
     chatTimeoutMs: 300000,
     thinkingMode: 'on',
     modelContextTokens: 8192,
+    requestClarify: true,
+    remarkOnRequests: false,
   })
 })
 

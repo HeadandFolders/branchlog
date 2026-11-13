@@ -21,15 +21,17 @@ import {
   type ReactFlowInstance,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import type { MapGraph } from '@shared/map-graph'
+import type { MapGraph, MapGraphNode } from '@shared/map-graph'
 import { estimateMapNodeHeight, MAP_NODE_WIDTH, type MapPoint } from '@shared/map-layout'
+import { topicColorToken } from '@shared/map-topics'
+import { isProposedHub } from '@shared/map-proposals'
 import type { EarlierTask } from '@shared/types'
 import { canvasNavigation, keepOwnScroll } from '../lib/canvas-navigation'
 import { earlierSearchIsOpen } from '../lib/earlier-search'
 import { focusMapNode, mapNodeTarget } from '../lib/map-keyboard'
 import { registerMapSearch } from '../lib/map-search-bridge'
 import { shortDate } from '../lib/state-label'
-import { setMapRestorer } from '../store/history'
+import { setMapRestorer, setTopicRestorer } from '../store/history'
 import { useMap } from '../store/map'
 import { useNotebook } from '../store/notebook'
 import { usePreferences } from '../store/preferences'
@@ -37,15 +39,30 @@ import { useView } from '../store/view'
 import { MapDateLabels } from './MapDateLabels'
 import { MapLegend } from './MapLegend'
 import { MapNode } from './MapNode'
+import MapProposals from './MapProposals'
 import { MapToolbar } from './MapToolbar'
+import { MapTopicDialog } from './MapTopicDialog'
+import { MapTopicNode } from './MapTopicNode'
+import { MapUnsortedLabel } from './MapUnsortedLabel'
 import '../styles/concept-map.css'
+import '../styles/map-proposals.css'
 
-const nodeTypes: NodeTypes = { mapTask: MapNode }
+const nodeTypes: NodeTypes = { mapTask: MapNode, mapTopic: MapTopicNode }
+
+function nodeAriaLabel(node: MapGraphNode): string {
+  if (node.kind === 'topic') {
+    const chains = node.copies.length
+    const spoke = chains === 1 ? '1 chain' : `${chains} chains`
+    if (isProposedHub(node)) return `Suggested topic ${node.text}, ${spoke}. Accept or dismiss it in the suggestions.`
+    return `${node.text}. Topic hub, ${spoke}. Activate to edit this topic.`
+  }
+  return `${node.text}. ${shortDate(node.date)}. Activate to open that day.`
+}
 
 function buildNodes(graph: MapGraph, points: ReadonlyMap<string, MapPoint>): Node[] {
   return graph.nodes.map((node) => ({
     id: node.id,
-    type: 'mapTask',
+    type: node.kind === 'topic' ? 'mapTopic' : 'mapTask',
     position: points.get(node.id) ?? { x: 0, y: 0 },
     data: {},
     width: MAP_NODE_WIDTH,
@@ -55,12 +72,46 @@ function buildNodes(graph: MapGraph, points: ReadonlyMap<string, MapPoint>): Nod
     selectable: false,
     connectable: false,
     focusable: true,
-    ariaLabel: `${node.text === '' ? 'Empty task' : node.text}. ${shortDate(node.date)}. Activate to open that day.`,
+    ariaLabel: nodeAriaLabel(node),
   }))
+}
+
+// A hub spoke stays quieter than a branch: its own color, thin, and no arrowhead.
+function topicStroke(sourceId: string): string {
+  const state = useMap.getState()
+  const topicId = state.nodesById.get(sourceId)?.topicId
+  const topic = topicId ? state.topics.find((item) => item.id === topicId) : undefined
+  if (!topic) return 'var(--line)'
+  return `color-mix(in srgb, ${topicColorToken(topic.color)} 45%, var(--line))`
 }
 
 function buildEdges(graph: MapGraph): Edge[] {
   return graph.links.map((link) => {
+    // An offer is not a filing: dotted, quiet, and no arrowhead, so it never reads as a decided link.
+    if (link.kind === 'proposed') {
+      return {
+        id: link.id,
+        source: link.source,
+        target: link.target,
+        type: 'smoothstep',
+        className: 'map-edge map-edge-proposed',
+        style: { stroke: 'color-mix(in srgb, var(--edge-ai) 60%, var(--line))', strokeWidth: 1, strokeDasharray: '2 6' },
+        interactionWidth: 12,
+        focusable: false,
+      }
+    }
+    if (link.kind === 'topic') {
+      return {
+        id: link.id,
+        source: link.source,
+        target: link.target,
+        type: 'smoothstep',
+        className: 'map-edge map-edge-topic',
+        style: { stroke: topicStroke(link.source), strokeWidth: 1 },
+        interactionWidth: 12,
+        focusable: false,
+      }
+    }
     const carry = link.kind === 'carry'
     return {
       id: link.id,
@@ -83,12 +134,20 @@ function buildEdges(graph: MapGraph): Edge[] {
 }
 
 function miniNodeColor(node: Node): string {
-  const entry = useMap.getState().nodesById.get(node.id)
+  const state = useMap.getState()
+  const entry = state.nodesById.get(node.id)
   if (!entry) return 'var(--line)'
-  if (entry.state.state === 'done') return 'var(--text-faint)'
-  if (entry.state.state === 'finished-later') return 'var(--finished-later)'
-  if (entry.state.state === 'dropped') return 'var(--dropped)'
-  return entry.state.carriedFromDay !== null ? 'var(--carried)' : 'var(--edge-hover)'
+  if (entry.kind === 'topic') {
+    if (isProposedHub(entry)) return 'var(--edge-ai)'
+    const topic = entry.topicId ? state.topics.find((item) => item.id === entry.topicId) : undefined
+    return topic ? topicColorToken(topic.color) : 'var(--line)'
+  }
+  const chain = entry.state
+  if (!chain) return 'var(--line)'
+  if (chain.state === 'done') return 'var(--text-faint)'
+  if (chain.state === 'finished-later') return 'var(--finished-later)'
+  if (chain.state === 'dropped') return 'var(--dropped)'
+  return chain.carriedFromDay !== null ? 'var(--carried)' : 'var(--edge-hover)'
 }
 
 function MapFlow() {
@@ -99,8 +158,11 @@ function MapFlow() {
   const swipeToPan = usePreferences((state) => state.swipeToPan)
   const highlightCarried = usePreferences((state) => state.highlightCarried)
   const expandAll = usePreferences((state) => state.mapExpandChains)
+  const mode = usePreferences((state) => state.mapLayout)
   const showDaily = useView((state) => state.showDaily)
   const goToDate = useNotebook((state) => state.goToDate)
+  const openDialog = useMap((state) => state.openDialog)
+  const dialog = useMap((state) => state.dialog)
   const [nodes, setNodes] = useState<Node[]>([])
   const [edges, setEdges] = useState<Edge[]>([])
   const dragging = useRef<string | null>(null)
@@ -119,12 +181,16 @@ function MapFlow() {
 
   useEffect(() => {
     setMapRestorer((points) => useMap.getState().restorePoints(points))
-    return () => setMapRestorer(null)
+    setTopicRestorer((state) => useMap.getState().restoreTopics(state))
+    return () => {
+      setMapRestorer(null)
+      setTopicRestorer(null)
+    }
   }, [])
 
   useEffect(() => {
     useMap.getState().syncGraph()
-  }, [expandAll])
+  }, [expandAll, mode])
 
   useEffect(() => {
     return registerMapSearch({
@@ -185,17 +251,41 @@ function MapFlow() {
     setNodes((current) => applyNodeChanges<Node>(changes, current))
   }, [])
 
+  const pickTopic = useCallback(
+    (node: MapGraphNode) => {
+      if (node.kind !== 'topic' || !node.topicId) return
+      openDialog({ kind: 'topic', topicId: node.topicId })
+    },
+    [openDialog],
+  )
+
   const openNode = useCallback(
     (id: string) => {
       const node = useMap.getState().nodesById.get(id)
       if (!node) return
+      // A hub is not a day. Activating one edits the topic instead.
+      if (node.kind === 'topic') {
+        pickTopic(node)
+        return
+      }
       const date = node.count > 1 ? node.lastDate : node.date
       showDaily()
       void goToDate(date).then(() => {
         useNotebook.getState().focusAt(node.taskId)
       })
     },
-    [goToDate, showDaily],
+    [goToDate, showDaily, pickTopic],
+  )
+
+  const assignNode = useCallback(
+    (id: string) => {
+      const state = useMap.getState()
+      const node = state.nodesById.get(id)
+      if (!node) return
+      if (node.kind === 'topic') pickTopic(node)
+      else openDialog({ kind: 'assign', chainId: node.chainId, label: node.text })
+    },
+    [openDialog, pickTopic],
   )
 
   const reveal = useCallback((id: string) => {
@@ -216,9 +306,10 @@ function MapFlow() {
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     const target = event.target
     if (!(target instanceof Element)) return
-    const nodeEl = target.closest<HTMLElement>('.react-flow__node-mapTask')
+    const nodeEl = target.closest<HTMLElement>('.react-flow__node')
     const id = nodeEl?.dataset.id
-    if (!nodeEl || !id) return
+    const state = useMap.getState()
+    if (!nodeEl || !id || !state.nodesById.has(id)) return
     if (event.key === 'Enter') {
       if (target.closest('button')) return
       event.preventDefault()
@@ -226,7 +317,6 @@ function MapFlow() {
       return
     }
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
-    const state = useMap.getState()
     if (!state.graph) return
     const next = mapNodeTarget(state.graph, state.points, id, event.key)
     if (!next) return
@@ -245,6 +335,7 @@ function MapFlow() {
       className="map-canvas relative h-full w-full"
       data-swipe-pan={swipeToPan ? '1' : '0'}
       data-carried-highlight={highlightCarried ? '1' : '0'}
+      data-map-mode={mode}
       onWheelCapture={keepOwnScroll}
       onKeyDown={onKeyDown}
     >
@@ -254,6 +345,7 @@ function MapFlow() {
         nodeTypes={nodeTypes}
         onNodesChange={onNodesChange}
         onNodeClick={(_event, node) => openNode(node.id)}
+        onNodeContextMenu={(_event, node) => assignNode(node.id)}
         onNodeDragStart={(_event, node) => {
           dragging.current = node.id
         }}
@@ -278,7 +370,7 @@ function MapFlow() {
         style={{ background: 'var(--bg)' }}
       >
         <Background gap={24} size={1} color="color-mix(in srgb, var(--line) 40%, transparent)" />
-        <MapDateLabels />
+        {mode === 'timeline' ? <MapDateLabels /> : <MapUnsortedLabel />}
         <Controls className="map-controls" position="bottom-left" showInteractive={false} showFitView={false} />
         <MiniMap
           className="map-minimap"
@@ -293,6 +385,10 @@ function MapFlow() {
       </ReactFlow>
       <MapToolbar onFit={fit} />
       <MapLegend />
+      <MapProposals />
+      {dialog ? (
+        <MapTopicDialog key={dialog.kind === 'topic' ? `topic-${dialog.topicId}` : `chain-${dialog.chainId}`} />
+      ) : null}
       {status === 'loading' || status === 'idle' ? (
         <div className="map-note" role="status">
           Opening the map…

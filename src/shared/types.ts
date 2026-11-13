@@ -133,6 +133,87 @@ export interface MapPosition {
   y: number
 }
 
+export type TopicColor = 'accent-dot' | 'carried' | 'edge-ai' | 'finished-later' | 'dropped'
+
+export interface Topic {
+  id: string
+  name: string
+  color: TopicColor
+  createdAt: string
+}
+
+export interface TopicLink {
+  chainId: string
+  topicId: string
+}
+
+export interface TopicPosition {
+  topicId: string
+  x: number
+  y: number
+}
+
+export interface TopicState {
+  topics: Topic[]
+  links: TopicLink[]
+  positions: TopicPosition[]
+}
+
+export interface TopicCreateInput {
+  id: string
+  name: string
+  color: TopicColor
+}
+
+export interface TopicRenameInput {
+  id: string
+  name: string
+  color: TopicColor
+}
+
+export interface TopicAssignInput {
+  chainId: string
+  topicId: string | null
+}
+
+export interface TopicWriteResult {
+  ok: boolean
+  state: TopicState | null
+  message: string | null
+}
+
+export type MapLayoutMode = 'mind' | 'timeline'
+
+// One row of an "Organize with AI" answer: a chain, and the topic it is offered. A null topicId is
+// the model asking for a topic that does not exist yet. Nothing is written until the user accepts.
+export interface TopicSuggestion {
+  chainId: string
+  topicId: string | null
+  topicName: string
+}
+
+export interface TopicDismissal {
+  chainId: string
+  topicName: string
+}
+
+export interface TopicDismissInput {
+  chainId: string
+  topicName: string
+}
+
+export interface OrganizeInput {
+  requestId: string
+}
+
+export type OrganizeResult =
+  | { kind: 'suggestions'; suggestions: TopicSuggestion[] }
+  // The host could not be reached. The wording belongs to the page, as it does for an Ask AI answer.
+  | { kind: 'offline' }
+  // The AI is switched off in the settings, so the button had nothing to ask.
+  | { kind: 'disabled' }
+  | { kind: 'none' }
+
 export interface MapTask {
   id: string
   text: string
@@ -150,6 +231,9 @@ export interface MapTask {
 export interface MapData {
   tasks: MapTask[]
   states: TaskChainState[]
+  topics: Topic[]
+  chainTopics: TopicLink[]
+  topicPositions: TopicPosition[]
 }
 
 export interface CarryLink {
@@ -295,6 +379,15 @@ export interface BranchlogApi {
     load: () => Promise<MapData>
     savePositions: (points: MapPosition[]) => Promise<Ack>
   }
+  topics: {
+    create: (input: TopicCreateInput) => Promise<TopicWriteResult>
+    rename: (input: TopicRenameInput) => Promise<TopicWriteResult>
+    remove: (id: string) => Promise<TopicWriteResult>
+    assign: (input: TopicAssignInput) => Promise<TopicWriteResult>
+    dismiss: (input: TopicDismissInput) => Promise<Ack>
+    replaceSync: (state: TopicState) => Ack
+    savePositionsSync: (positions: TopicPosition[]) => Ack
+  }
   images: {
     listByDate: (date: string) => Promise<CanvasImage[]>
     paste: (input: ImagePasteInput) => Promise<ImageResult>
@@ -314,6 +407,8 @@ export interface BranchlogApi {
     setHighlightCarried: (on: boolean) => Ack
     mapExpandChains: () => boolean
     setMapExpandChains: (on: boolean) => Ack
+    mapLayout: () => MapLayoutMode
+    setMapLayout: (mode: MapLayoutMode) => Ack
     theme: () => ThemeDocument
     setTheme: (theme: ThemeDocument) => ThemeWriteResult
   }
@@ -326,6 +421,7 @@ export interface BranchlogApi {
     testConnection: (baseUrl: string) => Promise<AiConnectionResult>
     requestComment: (input: CommentRequest) => Promise<AiCommentResult>
     ask: (input: AskAiInput) => Promise<AiCommentResult>
+    organize: (input: OrganizeInput) => Promise<OrganizeResult>
     cancel: (requestId: string) => void
     reply: (input: CommentReplyInput) => Promise<AiReplyResult>
     setCommentStatusSync: (id: string, status: 'open' | 'resolved') => AiCommentWriteResult
@@ -342,6 +438,7 @@ export interface BranchlogApi {
     refresh: (id: string) => Promise<BriefResult>
     setEnabled: (id: string, on: boolean) => Promise<BriefResult>
     setAlwaysInclude: (id: string, on: boolean) => Promise<BriefResult>
+    rename: (id: string, name: string) => Promise<BriefResult>
     remove: (id: string) => Promise<BriefResult>
     maxCharsSync: () => number
     setMaxCharsSync: (value: number) => Ack
@@ -476,8 +573,87 @@ export function isMapData(value: unknown): value is MapData {
     isRecord(value) &&
     Array.isArray(value.tasks) &&
     value.tasks.every(isMapTask) &&
-    isTaskChainStateList(value.states)
+    isTaskChainStateList(value.states) &&
+    isTopicStateList(value)
   )
+}
+
+const TOPIC_COLOR_IDS: TopicColor[] = ['accent-dot', 'carried', 'edge-ai', 'finished-later', 'dropped']
+
+function isTopicColor(value: unknown): value is TopicColor {
+  return TOPIC_COLOR_IDS.includes(value as TopicColor)
+}
+
+export function isTopic(value: unknown): value is Topic {
+  if (!isRecord(value)) return false
+  return (
+    typeof value.id === 'string' &&
+    value.id.length > 0 &&
+    typeof value.name === 'string' &&
+    isTopicColor(value.color) &&
+    typeof value.createdAt === 'string'
+  )
+}
+
+export function isTopicLink(value: unknown): value is TopicLink {
+  if (!isRecord(value)) return false
+  return typeof value.chainId === 'string' && typeof value.topicId === 'string'
+}
+
+export function isTopicPosition(value: unknown): value is TopicPosition {
+  if (!isRecord(value)) return false
+  return typeof value.topicId === 'string' && typeof value.x === 'number' && typeof value.y === 'number'
+}
+
+export function isTopicSuggestion(value: unknown): value is TopicSuggestion {
+  if (!isRecord(value)) return false
+  const topicId = value.topicId
+  return (
+    typeof value.chainId === 'string' &&
+    (topicId === null || typeof topicId === 'string') &&
+    typeof value.topicName === 'string'
+  )
+}
+
+export function isOrganizeResult(value: unknown): value is OrganizeResult {
+  if (!isRecord(value) || typeof value.kind !== 'string') return false
+  if (value.kind === 'none' || value.kind === 'disabled' || value.kind === 'offline') return true
+  if (value.kind === 'suggestions') return Array.isArray(value.suggestions) && value.suggestions.every(isTopicSuggestion)
+  return false
+}
+
+export function isTopicState(value: unknown): value is TopicState {
+  return (
+    isRecord(value) &&
+    Array.isArray(value.topics) &&
+    value.topics.every(isTopic) &&
+    Array.isArray(value.links) &&
+    value.links.every(isTopicLink) &&
+    Array.isArray(value.positions) &&
+    value.positions.every(isTopicPosition)
+  )
+}
+
+function isTopicStateList(value: Record<string, unknown>): boolean {
+  const topics = value.topics
+  const links = value.chainTopics
+  const positions = value.topicPositions
+  return (
+    Array.isArray(topics) &&
+    topics.every(isTopic) &&
+    Array.isArray(links) &&
+    links.every(isTopicLink) &&
+    Array.isArray(positions) &&
+    positions.every(isTopicPosition)
+  )
+}
+
+export function isTopicWriteResult(value: unknown): value is TopicWriteResult {
+  if (!isRecord(value)) return false
+  if (typeof value.ok !== 'boolean') return false
+  if (value.message !== null && typeof value.message !== 'string') return false
+  if (value.state === null) return true
+  return isTopicState(value.state)
 }
 
 export function isRemovedTasks(value: unknown): value is RemovedTasks {

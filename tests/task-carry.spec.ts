@@ -2,7 +2,7 @@ import path from 'node:path'
 import Database from 'better-sqlite3'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addDays } from '../src/shared/dates.ts'
-import { closeApp, launchApp, modifier, writeTask } from './launch'
+import { closeApp, launchApp, writeTask } from './launch'
 
 const day1 = '2026-11-01T12:00:00'
 const day2 = '2026-11-02T12:00:00'
@@ -66,10 +66,14 @@ test('unfinished tasks appear on the next day and remain on the first day', asyn
     await expect(page.locator('[data-task-text]')).toHaveText(['Milk', 'Bread'])
     await page.getByRole('button', { name: 'Next day' }).click()
     await expect(heading(page)).toHaveText('Today')
-    await heading(page).click()
-    await page.keyboard.press(`${modifier}+Z`)
-    await expect(page.locator('[data-task-text]')).toHaveCount(0)
-    await expect.poll(() => saved(userData).map((row) => row.dateCreated)).toEqual(['2026-11-01', '2026-11-01'])
+    // Carry is a copy, not a move: day one keeps both originals and day two gets both copies,
+    // each pointing back at the row it came from. Opening a day that already has its copies is
+    // not an edit, so there is nothing here for the day's undo stack to take back.
+    await expect
+      .poll(() =>
+        saved(userData).map((row) => `${row.dateCreated} ${row.carriedFromId === null ? 'original' : 'copy'}`),
+      )
+      .toEqual(['2026-11-01 original', '2026-11-01 original', '2026-11-02 copy', '2026-11-02 copy'])
     await page.getByRole('button', { name: 'Previous day' }).click()
     await expect(page.locator('[data-task-text]')).toHaveText(['Milk', 'Bread'])
   } finally {

@@ -1,5 +1,7 @@
 import { isAiCommentType, type AiCommentType } from '@shared/ai-comments'
 import { DEFAULT_ANSWER_MAX_CHARS } from '@shared/ai-settings'
+import { normalizeTopicName, TOPIC_NAME_MAX_CHARS } from '@shared/map-topics'
+import type { Topic, TopicSuggestion } from '@shared/types'
 
 const MAX_COMMENT_CHARS = 500
 const MAX_REPLY_CHARS = 2_000
@@ -69,4 +71,62 @@ export function classifyProse(text: string): { kind: ProseKind; text: string } {
   const prefix = /^question\s*:/i.exec(trimmed)
   if (!prefix) return { kind: 'deliverable', text: trimmed }
   return { kind: 'question', text: trimmed.slice(prefix[0].length).trim() }
+}
+
+const MAX_ORGANIZE_ASSIGNMENTS = 400
+
+export interface OrganizeAnswerInput {
+  // The chain behind each numbered row, in the order the rows were sent.
+  chainIds: readonly string[]
+  topics: readonly Topic[]
+  dismissed: ReadonlySet<string>
+}
+
+export function organizeDismissalKey(chainId: string, topicName: string): string {
+  return `${chainId}\u0000${normalizeTopicName(topicName)}`
+}
+
+// A topic name is one headline. Control characters, line breaks and over-long answers are model
+// drift, so they are dropped rather than trimmed into a topic the person never asked for.
+function requireTopicWord(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const name = value.trim()
+  if (name === '' || name.length > TOPIC_NAME_MAX_CHARS) return null
+  for (let index = 0; index < name.length; index += 1) {
+    const code = name.charCodeAt(index)
+    if (code < 32 || code === 127) return null
+  }
+  return name
+}
+
+/**
+ * The organize answer is a list of row numbers and topic words. A row the notebook never sent, a
+ * second answer for one row, a word that is not a headline and a pair the person already said no to
+ * are all dropped here, so nothing but a clean suggestion can reach the map.
+ */
+export function parseOrganizeReply(json: unknown, input: OrganizeAnswerInput): TopicSuggestion[] {
+  if (typeof json !== 'object' || json === null || Array.isArray(json)) return []
+  const raw = (json as { assignments?: unknown }).assignments
+  if (!Array.isArray(raw) || raw.length > MAX_ORGANIZE_ASSIGNMENTS) return []
+  const byName = new Map(input.topics.map((topic) => [normalizeTopicName(topic.name), topic]))
+  const answered = new Set<string>()
+  const suggestions: TopicSuggestion[] = []
+  for (const entry of raw) {
+    if (typeof entry !== 'object' || entry === null) continue
+    const row = (entry as { row?: unknown; topic?: unknown }).row
+    if (typeof row !== 'number' || !Number.isInteger(row) || row < 1 || row > input.chainIds.length) continue
+    const chainId = input.chainIds[row - 1]
+    if (!chainId || answered.has(chainId)) continue
+    const topic = (entry as { topic?: unknown }).topic
+    // A null topic is the model declining the row, which is the answer the prompt asks for most often.
+    if (topic === null) continue
+    const word = requireTopicWord(topic)
+    if (word === null) continue
+    const existing = byName.get(normalizeTopicName(word))
+    const topicName = existing ? existing.name : word
+    if (input.dismissed.has(organizeDismissalKey(chainId, topicName))) continue
+    answered.add(chainId)
+    suggestions.push({ chainId, topicId: existing ? existing.id : null, topicName })
+  }
+  return suggestions
 }

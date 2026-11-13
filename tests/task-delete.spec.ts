@@ -100,7 +100,7 @@ test.describe('deleting a task removes its descendants', () => {
 
     await expect(main).toHaveText(['Second carried'])
     await expect(branch).toHaveCount(0)
-    await expect(page.getByRole('status')).toHaveText('Deleted 2 tasks. Undo')
+    await expect(page.getByRole('status')).toHaveText('Removed for today. It will carry over again tomorrow. Undo')
   })
 
   test('deleting an empty task with a resolved comment and reply still works', async () => {

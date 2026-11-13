@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { expect, test } from '@playwright/test'
-import { BRIEF_MAX_CHARS, BRIEF_SUMMARY_MAX_CHARS } from '../src/shared/ai-briefs.ts'
+import { BRIEF_NAME_MAX_CHARS, BRIEF_MAX_CHARS, BRIEF_SUMMARY_MAX_CHARS } from '../src/shared/ai-briefs.ts'
+import { matchBriefRef } from '../src/shared/brief-refs.ts'
 import { closeDatabase, initDatabase } from '../src/main/database.ts'
 import { getBrief, listBriefs, setBriefAlwaysInclude, setBriefEnabled } from '../src/main/ai-store.ts'
 import {
@@ -12,6 +13,7 @@ import {
   listBriefViews,
   readBriefFile,
   refreshBrief,
+  renameBrief,
   summarizeBrief,
 } from '../src/main/briefs.ts'
 
@@ -58,6 +60,16 @@ function names(): string[] {
 
 function paths(): string[] {
   return listBriefs().map((brief) => brief.filePath)
+}
+
+// The error a refused rename answers with, so a test can name the reason the panel gets to show.
+function refusal(id: string, name: string): unknown {
+  try {
+    renameBrief(id, name)
+  } catch (error) {
+    return error
+  }
+  throw new Error('Expected that rename to be refused')
 }
 
 test.afterEach(() => {
@@ -266,4 +278,62 @@ test('enable and always-include are the two switches the assembly reads', () => 
     ['alpha', false, true],
     ['beta', true, false],
   ])
+})
+
+test('a rename takes the name that was typed and leaves the link and its file alone', () => {
+  const box = workspace()
+  write(box.notes, 'alpha.md', '# Alpha\nfirst')
+  const [created] = linkFiles([box.file('alpha.md')])
+
+  const renamed = renameBrief(created.id, '  the canvas  ')
+
+  // Only the name moves: the id the notebook binds to, the path it reads and the read it cached stay.
+  expect(renamed.name).toBe('the canvas')
+  expect(renamed.id).toBe(created.id)
+  expect(renamed.filePath).toBe(created.filePath)
+  expect(renamed.summary).toBe(created.summary)
+  expect(renamed.contentHash).toBe(created.contentHash)
+  expect(renamed.enabled).toBe(true)
+  expect(names()).toEqual(['the canvas'])
+  expect(readBriefFile(created.id)?.name).toBe('the canvas')
+  // The file keeps its own name on disk; a rename never touches it.
+  expect(existsSync(box.file('alpha.md'))).toBe(true)
+  expect(existsSync(box.file('the canvas.md'))).toBe(false)
+})
+
+test('a rename refuses what an @ could never answer to and keeps the stored name', () => {
+  const box = workspace()
+  write(box.notes, 'alpha.md', '# Alpha\nfirst')
+  write(box.notes, 'beta.md', '# Beta\nsecond')
+  linkFolder(box.notes)
+  const beta = listBriefs()[1]
+
+  const refusals: [string, RegExp][] = [
+    ['   ', /needs a name/],
+    ['x'.repeat(BRIEF_NAME_MAX_CHARS + 1), /at most 80 characters/],
+    ['the/canvas', /cannot contain those characters/],
+    ['R', /reserved for a request row/],
+    ['ALPHA', /already linked/],
+  ]
+  for (const [name, message] of refusals) {
+    expect(() => renameBrief(beta.id, name)).toThrow(message)
+    expect(getBrief(beta.id)?.name).toBe('beta')
+  }
+  expect(names()).toEqual(['alpha', 'beta'])
+  // A refusal is its own reason in the panel, never a generic read failure.
+  expect(briefErrorMessage(refusal(beta.id, 'ALPHA'))).toBe('A brief named "ALPHA" is already linked.')
+})
+
+test('after a rename the new name is the reference and the old word is only text', () => {
+  const box = workspace()
+  write(box.notes, 'alpha.md', '# Alpha\nfirst')
+  const [created] = linkFiles([box.file('alpha.md')])
+  const typed = 'ship @alpha and carry on'
+  expect(matchBriefRef(typed, names())?.name).toBe('alpha')
+
+  renameBrief(created.id, 'canvas')
+
+  // The app never rewrites the notebook, so what was typed stays as it was typed — and stops matching.
+  expect(matchBriefRef(typed, names())).toBeNull()
+  expect(matchBriefRef('ship @canvas and carry on', names())?.name).toBe('canvas')
 })

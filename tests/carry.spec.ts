@@ -435,6 +435,41 @@ test('migration backfills chainId and can run twice', () => {
   ])
 })
 
+test('a carried-over notebook without the project column migrates in one pass', () => {
+  const altered = tempDatabase()
+  altered.exec(`
+    CREATE TABLE tasks (
+      id TEXT PRIMARY KEY,
+      text TEXT NOT NULL DEFAULT '',
+      done INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1)),
+      dateCreated TEXT NOT NULL,
+      dateCompleted TEXT,
+      parentId TEXT REFERENCES tasks(id) ON DELETE CASCADE,
+      x REAL NOT NULL DEFAULT 0,
+      y REAL NOT NULL DEFAULT 0,
+      width REAL NOT NULL DEFAULT 240,
+      height REAL NOT NULL DEFAULT 0,
+      side TEXT NOT NULL DEFAULT 'main' CHECK (side IN ('main', 'right')),
+      orderIndex INTEGER NOT NULL DEFAULT 0,
+      carriedFromId TEXT,
+      chainId TEXT NOT NULL DEFAULT '',
+      droppedAt TEXT
+    );
+  `)
+  altered
+    .prepare(`INSERT INTO tasks (id, text, dateCreated, chainId) VALUES ('gamma', 'old note', '2020-03-03', 'gamma')`)
+    .run()
+
+  applySchema(altered)
+
+  expect(altered.prepare(`SELECT projectId FROM tasks WHERE id = 'gamma'`).get()).toEqual({ projectId: null })
+  expect(altered.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_tasks_project'`).get())
+    .toBeTruthy()
+  expect(
+    altered.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_tasks_chain_date'`).get(),
+  ).toBeTruthy()
+})
+
 test('five thousand tasks carry on the chain index', () => {
   const db = openDb()
   db.pragma('journal_mode = WAL')

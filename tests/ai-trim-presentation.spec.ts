@@ -189,6 +189,8 @@ test('keyboard focus reveals the whole chat and Enter on the toolbar pin commits
     await expectIdleControls(comment)
     await expect(comment.locator('[data-kept-range]')).toHaveText(['does', 'smaller'])
     await expect(page.locator('[data-keep-pin], [data-keep-label]')).toHaveCount(0)
+    // The pointer leaves the card, so what follows is revealed by the keyboard alone.
+    await page.mouse.move(5, 5)
     await mark.focus()
     await expectFullThread(comment)
     await page.locator('[data-task-text]').focus()

@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3'
 import { localDateKey, now } from '../shared/dates.ts'
+import { moveTopicKeys } from './topic-chain.ts'
 
 export interface DeletedCopy {
   id: string
@@ -21,7 +22,7 @@ function moveSkipKeys(db: Database.Database, from: string, to: string): void {
 }
 
 // A chain is keyed by its first copy. When that row is deleted the survivors take the
-// earliest of their own ids as the key, and the skips move with them.
+// earliest of their own ids as the key, and the skips and the topic assignment move with them.
 function rekeyChain(db: Database.Database, oldKey: string): string | null {
   const next = db
     .prepare('SELECT id FROM tasks WHERE chainId = ? ORDER BY dateCreated ASC, rowid ASC LIMIT 1')
@@ -29,6 +30,7 @@ function rekeyChain(db: Database.Database, oldKey: string): string | null {
   if (!next) return null
   db.prepare('UPDATE tasks SET chainId = ? WHERE chainId = ?').run(next.id, oldKey)
   moveSkipKeys(db, oldKey, next.id)
+  moveTopicKeys(db, oldKey, next.id)
   return next.id
 }
 
@@ -101,7 +103,9 @@ export function clearSkipsForRestored(db: Database.Database, restored: readonly 
     if (members.length <= 1) continue
     setChain(members, task.id)
     for (const member of members) {
-      if (member !== task.id) moveSkipKeys(db, member, task.id)
+      if (member === task.id) continue
+      moveSkipKeys(db, member, task.id)
+      moveTopicKeys(db, member, task.id)
     }
   }
   for (const task of restored) removeSkip.run(task.chainId, task.dateCreated)

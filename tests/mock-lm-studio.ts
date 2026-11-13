@@ -35,6 +35,12 @@ export const MOCK_QUESTION = 'QUESTION: Which vendor should the email go to?'
 export const MOCK_FILE_BODY = 'Dear vendor,\n\nHere is the quarterly report.\n\nRegards'
 export const MOCK_FILE_NAME = 'vendor-email.md'
 
+// The map's Organize button asks for numbered rows, so the mock answers by row the same way.
+export interface MockOrganizeRow {
+  row: number
+  topic: string | null
+}
+
 function toolCompletion(name: string, args: unknown): unknown {
   return {
     choices: [
@@ -50,10 +56,16 @@ function toolCompletion(name: string, args: unknown): unknown {
   }
 }
 
-function chatBody(mode: MockChatMode, body: Record<string, unknown> | null): { status: number; payload: unknown } {
+function chatBody(
+  mode: MockChatMode,
+  body: Record<string, unknown> | null,
+  organizeRows: readonly MockOrganizeRow[],
+): { status: number; payload: unknown } {
   const messages = body?.messages as { role: string; content: string }[] | undefined
   const isAnswer = messages?.some((message) => message.role === 'system' && message.content.includes('"answer"')) ?? false
-  const payload = isAnswer ? { answer: MOCK_ANSWER } : COMMENT
+  const isOrganize =
+    messages?.some((message) => message.role === 'system' && message.content.includes('"assignments"')) ?? false
+  const payload = isOrganize ? { assignments: organizeRows } : isAnswer ? { answer: MOCK_ANSWER } : COMMENT
   if (mode === 'error500') return { status: 500, payload: { error: 'mock model crashed' } }
   if (mode === 'malformed') return { status: 200, payload: completion('{"comment": "unterminated') }
   if (mode === 'fenced') return { status: 200, payload: completion('```json\n' + JSON.stringify(payload) + '\n```') }
@@ -78,10 +90,17 @@ function send(response: ServerResponse, status: number, payload: unknown): void 
 }
 
 export async function startMockLmStudio(
-  options: { chatMode?: MockChatMode; delayMs?: number; rejectResponseFormat?: boolean; models?: string[] } = {},
+  options: {
+    chatMode?: MockChatMode
+    delayMs?: number
+    rejectResponseFormat?: boolean
+    models?: string[]
+    organizeRows?: readonly MockOrganizeRow[]
+  } = {},
 ): Promise<MockLmStudio> {
   let chatMode = options.chatMode ?? 'json'
   let models = options.models ?? ['mock-model']
+  const organizeRows = options.organizeRows ?? [{ row: 1, topic: 'Groceries' }, { row: 2, topic: null }]
   const delayMs = options.delayMs ?? 1500
   const requests: MockRequest[] = []
   const timers = new Set<NodeJS.Timeout>()
@@ -112,7 +131,7 @@ export async function startMockLmStudio(
           send(response, 400, { error: "response_format is not supported by this engine" })
           return
         }
-        const answer = chatBody(chatMode, body)
+        const answer = chatBody(chatMode, body, organizeRows)
         const finish = (): void => send(response, answer.status, answer.payload)
         if (holding) {
           heldResponses.push(finish)

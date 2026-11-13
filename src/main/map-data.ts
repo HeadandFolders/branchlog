@@ -1,6 +1,8 @@
 import type { MapData, MapPosition, MapTask } from '@shared/types'
+import { visibleMapTasks } from '@shared/map-graph'
 import { getDatabase } from './database'
 import { deriveChainStates, type ChainRow } from './task-state'
+import { listTopicState } from './topic-store'
 
 interface MapRow extends ChainRow {
   text: string
@@ -20,7 +22,7 @@ const UPSERT_SQL = `INSERT INTO mapPositions (taskId, x, y) VALUES (?, ?, ?)
 
 export function loadMapData(): MapData {
   const rows = getDatabase().prepare(MAP_SQL).all() as MapRow[]
-  const tasks: MapTask[] = rows.map((row) => ({
+  const tasks: MapTask[] = visibleMapTasks(rows).map((row) => ({
     id: row.id,
     text: row.text,
     dateCreated: row.dateCreated,
@@ -33,7 +35,15 @@ export function loadMapData(): MapData {
     mapX: row.mapX,
     mapY: row.mapY,
   }))
-  return { tasks, states: deriveChainStates(rows) }
+  // Chain facts keep every row: a hidden empty copy can still be the one that finished later.
+  const topics = listTopicState()
+  return {
+    tasks,
+    states: deriveChainStates(rows),
+    topics: topics.topics,
+    chainTopics: topics.links,
+    topicPositions: topics.positions,
+  }
 }
 
 export function saveMapPositions(points: readonly MapPosition[]): void {

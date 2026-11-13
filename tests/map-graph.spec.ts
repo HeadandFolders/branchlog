@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
-import { buildMapGraph } from '../src/shared/map-graph'
-import type { MapTask, TaskChainState } from '../src/shared/types'
+import { buildMapGraph, dateColumns, visibleMapTasks, type TopicGraphInput } from '../src/shared/map-graph'
+import type { MapPoint } from '../src/shared/map-layout'
+import type { MapTask, TaskChainState, Topic } from '../src/shared/types'
 
 function task(id: string, dateCreated: string, extra: Partial<MapTask> = {}): MapTask {
   return {
@@ -181,10 +182,161 @@ test('the collapsed node carries the state of its latest copy', () => {
   expect(graph.nodes[0]?.state.carriedDays).toBe(3)
 })
 
-test('dateColumns are the distinct node dates in ascending order', async () => {
-  const { dateColumns } = await import('../src/shared/map-graph')
+test('a task with nothing written earns no node', () => {
+  const blank = [
+    task('e1', day1, { text: '' }),
+    task('e2', day2, { text: '   ' }),
+    task('e3', day2, { text: '\t\n ' }),
+  ]
+  expect(visibleMapTasks(blank)).toHaveLength(0)
+
+  const graph = buildMapGraph([], statesOf([]), { expandAll: true, expanded: new Set() })
+  expect(graph.nodes).toHaveLength(0)
+})
+
+test('an all-empty chain is omitted and a chain keeps its latest non-empty copy', () => {
+  const tasks: MapTask[] = [
+    task('g1', day1, { chainId: 'g', text: '' }),
+    task('g2', day2, { chainId: 'g', carriedFromId: 'g1', text: ' \t ' }),
+    task('a1', day1, { chainId: 'a', text: 'Milk' }),
+    task('a2', day2, { chainId: 'a', carriedFromId: 'a1', text: '' }),
+    task('a3', day4, { chainId: 'a', carriedFromId: 'a2', text: '  ' }),
+  ]
+  const visible = visibleMapTasks(tasks)
+  expect(visible.map((task) => task.id)).toEqual(['a1'])
+
+  const graph = buildMapGraph(visible, statesOf(visible), { expandAll: false, expanded: new Set() })
+  expect(graph.nodes).toHaveLength(1)
+  const milk = graph.nodes[0]
+  expect(milk?.taskId).toBe('a1')
+  expect(milk?.text).toBe('Milk')
+  expect(milk?.count).toBe(1)
+})
+
+test('links pointing at an omitted task are dropped', () => {
+  const tasks: MapTask[] = [
+    task('p', day1),
+    task('blank', day1, { parentId: 'p', text: '' }),
+    task('kept', day2, { carriedFromId: 'blank' }),
+  ]
+  const visible = visibleMapTasks(tasks)
+  const graph = buildMapGraph(visible, statesOf(visible), { expandAll: false, expanded: new Set() })
+
+  expect(graph.nodes.map((node) => node.id)).toEqual(['p', 'kept'])
+  expect(graph.links).toHaveLength(0)
+})
+
+test('dateColumns are the distinct node dates in ascending order', () => {
   const tasks = [task('b', day4), task('a', day1), task('c', day2), task('d', day1)]
   const graph = buildMapGraph(tasks, statesOf(tasks), { expandAll: false, expanded: new Set() })
 
   expect(dateColumns(graph.nodes)).toEqual([day1, day2, day4])
 })
+
+function topic(id: string, name: string): Topic {
+  return { id, name, color: 'accent-dot', createdAt: `${day1}T09:00:00.000Z` }
+}
+
+function topicsOf(list: readonly Topic[], links: [string, string][], points: [string, MapPoint][] = []): TopicGraphInput {
+  return { list, byChain: new Map(links), points: new Map(points) }
+}
+
+test('a topic becomes one hub node with an edge to each chain that answers to it', () => {
+  const tasks = [...chainTasks(), task('b1', day2), task('c1', day4)]
+  const graph = buildMapGraph(tasks, statesOf(tasks), { expandAll: false, expanded: new Set() }, topicsOf(
+    [topic('t1', 'Groceries')],
+    [
+      ['a', 't1'],
+      ['b1', 't1'],
+      ['c1', 't1'],
+    ],
+  ))
+
+  const hub = graph.nodes.find((node) => node.kind === 'topic')
+  expect(hub?.id).toBe('topic-t1')
+  expect(hub?.taskId).toBe('')
+  expect(hub?.topicId).toBe('t1')
+  expect(hub?.state).toBeNull()
+  expect(hub?.text).toBe('Groceries')
+  expect(hub?.count).toBe(3)
+  expect([...(hub?.copies ?? [])].sort()).toEqual(['a', 'b1', 'c1'])
+  // The hub spans the days of everything hanging off it.
+  expect(hub?.firstDate).toBe(day1)
+  expect(hub?.lastDate).toBe(day4)
+  expect(
+    graph.links
+      .filter((link) => link.kind === 'topic')
+      .map((link) => `${link.source}->${link.target}`)
+      .sort(),
+  ).toEqual(['topic-t1->a', 'topic-t1->b1', 'topic-t1->c1'])
+  // A hub is not a date, so it never opens a column of its own.
+  expect(dateColumns(graph.nodes)).toEqual([day2, day4])
+})
+
+test('one collapsed chain draws one topic edge, and an open chain draws it to its latest copy', () => {
+  const tasks = chainTasks()
+  const input = topicsOf([topic('t1', 'Groceries')], [['a', 't1']])
+
+  const collapsed = buildMapGraph(tasks, statesOf(tasks), { expandAll: false, expanded: new Set() }, input)
+  expect(
+    collapsed.links
+      .filter((link) => link.kind === 'topic')
+      .map((link) => `${link.source}->${link.target}`),
+  ).toEqual(['topic-t1->a'])
+
+  const open = buildMapGraph(tasks, statesOf(tasks), { expandAll: true, expanded: new Set() }, input)
+  expect(
+    open.links
+      .filter((link) => link.kind === 'topic')
+      .map((link) => `${link.source}->${link.target}`),
+  ).toEqual(['topic-t1->a3'])
+})
+
+test('a topic edge to a chain that is not drawn is skipped, and a hub keeps its stored point', () => {
+  const tasks = [task('milk', day1, { text: '   ' }), task('bread', day2)]
+  const visible = visibleMapTasks(tasks)
+  const graph = buildMapGraph(visible, statesOf(visible), { expandAll: false, expanded: new Set() }, topicsOf(
+    [topic('t1', 'Groceries')],
+    [
+      ['milk', 't1'],
+      ['gone', 't1'],
+      ['bread', 't1'],
+    ],
+    [['t1', { x: -240, y: 80 }]],
+  ))
+
+  expect(graph.nodes.map((node) => node.id)).toEqual(['bread', 'topic-t1'])
+  expect(
+    graph.links
+      .filter((link) => link.kind === 'topic')
+      .map((link) => `${link.source}->${link.target}`),
+  ).toEqual(['topic-t1->bread'])
+  expect(graph.nodes.find((node) => node.kind === 'topic')?.saved).toEqual({ x: -240, y: 80 })
+})
+
+test('a hub with nothing assigned is still a hub, and its chain keeps its own branch links', () => {
+  const tasks = [task('p', day1), task('child', day1, { parentId: 'p' })]
+  const graph = buildMapGraph(tasks, statesOf(tasks), { expandAll: false, expanded: new Set() }, topicsOf(
+    [topic('t1', 'Ideas')],
+    [],
+  ))
+
+  const hub = graph.nodes.find((node) => node.kind === 'topic')
+  expect(hub?.count).toBe(0)
+  expect(hub?.copies).toEqual([])
+  expect(hub?.firstDate).toBe('')
+  expect(graph.links.filter((link) => link.kind === 'topic')).toHaveLength(0)
+  expect(graph.links.find((link) => link.kind === 'branch')?.id).toBe('branch:p->child')
+})
+
+test('without topics the graph is the same set of nodes it always was', () => {
+  const tasks = chainTasks()
+  const plain = buildMapGraph(tasks, statesOf(tasks), { expandAll: false, expanded: new Set() })
+  const empty = buildMapGraph(tasks, statesOf(tasks), { expandAll: false, expanded: new Set() }, topicsOf([], []))
+
+  expect(plain.nodes.map((node) => node.id)).toEqual(['a'])
+  expect(empty.nodes.map((node) => node.id)).toEqual(['a'])
+  expect(empty.nodes[0]?.kind).toBe('task')
+  expect(empty.nodes[0]?.topicId).toBeNull()
+})
+

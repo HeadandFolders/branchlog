@@ -101,3 +101,27 @@ export function insertPlainText(element: HTMLElement, insert: string): string {
   placeCaret(element, start + insert.length)
   return next
 }
+
+export type FieldElement = HTMLElement | HTMLTextAreaElement
+
+// A task row is a contentEditable and keeps its caret in the DOM selection; the day note is a textarea
+// and keeps it in the control. The reference list reads and writes either without caring which.
+export function fieldText(element: FieldElement): string {
+  return element instanceof HTMLTextAreaElement ? element.value : element.textContent ?? ''
+}
+
+export function fieldCaret(element: FieldElement): { start: number; end: number } {
+  if (!(element instanceof HTMLTextAreaElement)) return caretOffsets(element)
+  const length = element.value.length
+  const start = element.selectionStart ?? length
+  const end = element.selectionEnd ?? length
+  return start <= end ? { start, end } : { start: end, end: start }
+}
+
+export function placeFieldCaret(element: FieldElement, offset: number): void {
+  if (element instanceof HTMLTextAreaElement) {
+    element.setSelectionRange(offset, offset)
+    return
+  }
+  placeCaret(element, offset)
+}

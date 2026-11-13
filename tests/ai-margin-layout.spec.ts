@@ -538,7 +538,9 @@ test.describe('left margin layout', () => {
         await expect(page).toHaveScreenshot(`margin-crowded-${scheme}.png`, {
           clip: {
             x: Math.max(0, state.boxes[0]!.left - 8),
-            y: Math.max(0, state.listTop + SEED_Y - 40),
+            // The photograph is of the column, so it is cut by the column. A canvas pan moves the
+            // whole page, including the list top this used to add the seeded y onto.
+            y: Math.max(0, Math.min(...state.boxes.map((box) => box.top)) - 40),
             width: (list?.right ?? state.listLeft + 560) - state.boxes[0]!.left + 16,
             height: 560,
           },

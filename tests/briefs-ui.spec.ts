@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import Database from 'better-sqlite3'
@@ -13,6 +13,7 @@ const dirs: string[] = []
 
 interface Seeded {
   userData: string
+  notes: string
   ids: Record<string, string>
 }
 
@@ -42,7 +43,7 @@ function linkBriefs(names: string[]): Seeded {
     ids[name] = id
   }
   closeDatabase()
-  return { userData, ids }
+  return { userData, notes, ids }
 }
 
 interface DayState {
@@ -66,6 +67,15 @@ function day(userData: string): DayState {
   const row = db.prepare('SELECT text FROM dayNotes WHERE dateKey = ?').get(date) as { text: string } | undefined
   db.close()
   return { tasks, comments, note: row?.text ?? null }
+}
+
+// The brief names as the profile keeps them, which is what a restart has to bring back.
+function briefNames(userData: string): string[] {
+  const db = new Database(path.join(userData, 'branchlog.sqlite'))
+  db.pragma('busy_timeout = 3000')
+  const rows = db.prepare('SELECT name FROM aiBriefs ORDER BY name').all() as { name: string }[]
+  db.close()
+  return rows.map((row) => row.name)
 }
 
 function textOf(field: Locator): Promise<string> {
@@ -93,10 +103,14 @@ function itemNames(popup: Locator): Promise<(string | null)[]> {
 
 // The brief list arrives with the day and the panel is where the page shows it, so opening the panel is
 // how a test knows a reference typed afterwards has something to match against.
-async function waitBriefs(page: Page, count: number): Promise<void> {
+async function openBriefs(page: Page, count: number): Promise<void> {
   await page.keyboard.press(`${modifier}+,`)
   await expect(page.getByRole('complementary', { name: 'AI margin settings' })).toBeVisible()
   await expect(page.locator('[data-brief]')).toHaveCount(count)
+}
+
+async function waitBriefs(page: Page, count: number): Promise<void> {
+  await openBriefs(page, count)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('complementary', { name: 'AI margin settings' })).toHaveCount(0)
 }
@@ -241,6 +255,121 @@ test('@ offers the request first and then the briefs by name, and choosing one b
     await page.keyboard.type('eta')
     expect(await textOf(task)).toBe('ship @alpha @r @zeta')
     await expect.poll(() => day(userData).tasks).toEqual([{ text: 'ship @alpha @r @zeta', projectId: seeded.ids.zeta }])
+  } finally {
+    await closeApp(app, userData)
+  }
+})
+
+test('the panel names a project, and a restart still answers to the name that was typed', async () => {
+  const seeded = linkBriefs(['alpha'])
+  const userData = seeded.userData
+  let launched = await launchApp(userData)
+  try {
+    await openBriefs(launched.page, 1)
+    const field = launched.page.locator('[data-brief="alpha"] [data-brief-name]')
+    await field.fill('the canvas')
+    await field.press('Enter')
+    await expect(launched.page.locator('[data-brief="the canvas"] [data-brief-name]')).toHaveValue('the canvas')
+    await launched.page.keyboard.press('Escape')
+    await expect.poll(() => briefNames(userData)).toEqual(['the canvas'])
+    // The name belongs to the link, not to the file: the note on disk keeps its own name.
+    expect(existsSync(path.join(seeded.notes, 'alpha.md'))).toBe(true)
+
+    await closeApp(launched.app, userData, true)
+    launched = await launchApp(userData)
+    await openBriefs(launched.page, 1)
+    await expect(launched.page.locator('[data-brief="the canvas"] [data-brief-name]')).toHaveValue('the canvas')
+  } finally {
+    await closeApp(launched.app, userData)
+  }
+})
+
+test('a name another project already has is refused and the field goes back to the stored name', async () => {
+  const seeded = linkBriefs(['alpha', 'bravo'])
+  const { app, page, userData } = await launchApp(seeded.userData)
+  try {
+    await openBriefs(page, 2)
+    const field = page.locator('[data-brief="bravo"] [data-brief-name]')
+    await field.fill('Alpha')
+    await field.press('Enter')
+    await expect(field).toHaveValue('bravo')
+    await expect(page.locator('[data-briefs-error]')).toHaveText('A brief named "Alpha" is already linked.')
+    expect(briefNames(userData)).toEqual(['alpha', 'bravo'])
+    await expect(page.locator('[data-brief="alpha"]')).toHaveCount(1)
+  } finally {
+    await closeApp(app, userData)
+  }
+})
+
+test('a rename leaves what was typed alone, and the old word stops answering', async () => {
+  const seeded = linkBriefs(['alpha'])
+  const { app, page, userData } = await launchApp(seeded.userData)
+  try {
+    await waitBriefs(page, 1)
+    const task = await writeTask(page, 'ship it with @alpha')
+    await expect.poll(() => day(userData).tasks).toEqual([
+      { text: 'ship it with @alpha', projectId: seeded.ids.alpha },
+    ])
+
+    await openBriefs(page, 1)
+    const field = page.locator('[data-brief="alpha"] [data-brief-name]')
+    await field.fill('canvas')
+    await field.press('Enter')
+    await expect(page.locator('[data-brief="canvas"] [data-brief-name]')).toHaveValue('canvas')
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('complementary', { name: 'AI margin settings' })).toHaveCount(0)
+
+    // Nothing in the notebook was rewritten: the row says what it always said and keeps the link it
+    // made by id. The word itself is only text from here on.
+    expect(await textOf(task)).toBe('ship it with @alpha')
+    expect(day(userData).tasks).toEqual([{ text: 'ship it with @alpha', projectId: seeded.ids.alpha }])
+
+    await task.click()
+    await page.keyboard.press(`${modifier}+End`)
+    const popup = page.locator('[data-brief-complete]')
+    await page.keyboard.type(' @c')
+    await expect(popup).toBeVisible()
+    expect(await itemNames(popup)).toEqual(['canvas'])
+    await page.keyboard.press('Escape')
+    await expect(popup).toHaveCount(0)
+    // The old name is no longer a name the list knows, so typing it offers nothing.
+    await page.keyboard.type(' @a')
+    await expect(popup).toHaveCount(0)
+  } finally {
+    await closeApp(app, userData)
+  }
+})
+
+test('the note under the date completes a project name, keeps its caret and binds no row', async () => {
+  const seeded = linkBriefs(['alpha', 'zeta'])
+  const { app, page, userData } = await launchApp(seeded.userData)
+  try {
+    await waitBriefs(page, 2)
+    await writeTask(page, 'ship')
+    await page.locator('[data-day-note-empty]').click()
+
+    const note = page.locator('[data-day-note-text]')
+    await note.click()
+    await page.keyboard.type('the day is about @')
+    const popup = page.locator('[data-brief-complete]')
+    await expect(popup).toBeVisible()
+    // A note says what the day is about, not what a row asks the model, so the request marker is not
+    // on offer there — only the briefs are.
+    expect(await itemNames(popup)).toEqual(['alpha', 'zeta'])
+
+    await page.keyboard.type('a')
+    expect(await itemNames(popup)).toEqual(['alpha'])
+    await page.keyboard.press('Enter')
+    await expect(popup).toHaveCount(0)
+    await expect(note).toHaveValue('the day is about @alpha ')
+    expect(await note.evaluate((element) => (element as HTMLTextAreaElement).selectionStart)).toBe(24)
+
+    // Main stores a note trimmed, so the separating space the accept left behind stays a fact about the
+    // field, not about the saved day. What must survive the write is the reference itself.
+    await expect.poll(() => day(userData).note).toBe('the day is about @alpha')
+    // The reference belongs to the day: it never becomes a row and binds nothing onto one.
+    expect(day(userData).tasks).toEqual([{ text: 'ship', projectId: null }])
+    await expect(page.locator('[data-task-text]')).toHaveCount(1)
   } finally {
     await closeApp(app, userData)
   }

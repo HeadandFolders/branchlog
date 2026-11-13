@@ -1,13 +1,17 @@
-import { caretOffsets } from './caret'
+import { fieldCaret, type FieldElement } from './caret'
 import { acceptComplete, closeComplete, completeIsOpen, moveComplete, openComplete } from '../store/brief-complete'
 
 interface Field {
-  element: HTMLElement
-  taskId: string
+  element: FieldElement
+  taskId: string | null
 }
 
-function taskField(target: EventTarget | null): Field | null {
+// A task row and the note under the date both answer to '@'; only the row binds anything, so only the
+// row carries an id.
+function completeField(target: EventTarget | null): Field | null {
   if (!(target instanceof HTMLElement)) return null
+  const note = target.closest<HTMLTextAreaElement>('[data-day-note-text]')
+  if (note) return { element: note, taskId: null }
   const element = target.closest<HTMLElement>('[data-task-text]')
   const taskId = element?.dataset.taskId
   if (!element || !taskId) return null
@@ -17,9 +21,9 @@ function taskField(target: EventTarget | null): Field | null {
 // Reading the query happens on the input event, not on the keydown that typed the '@', so the
 // character is already in the row and nothing here has to guess when the browser will insert it.
 function onInput(event: Event): void {
-  const field = taskField(event.target)
+  const field = completeField(event.target)
   if (!field) return
-  const { start, end } = caretOffsets(field.element)
+  const { start, end } = fieldCaret(field.element)
   if (start !== end) {
     closeComplete()
     return
@@ -32,7 +36,7 @@ function onInput(event: Event): void {
 // Escape handling never runs while a choice is waiting.
 function onKeyDown(event: KeyboardEvent): void {
   if (!completeIsOpen()) return
-  if (!taskField(event.target)) {
+  if (!completeField(event.target)) {
     closeComplete()
     return
   }
@@ -63,7 +67,7 @@ function onKeyDown(event: KeyboardEvent): void {
 }
 
 function onBlur(event: FocusEvent): void {
-  if (taskField(event.target)) closeComplete()
+  if (completeField(event.target)) closeComplete()
 }
 
 // Bubble phase, so a click on the list itself — which stops the event — never reaches this.

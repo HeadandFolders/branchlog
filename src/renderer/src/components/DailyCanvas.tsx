@@ -197,6 +197,9 @@ function DailyFlow() {
       ...current.filter((task) => task.side === 'right' && !seenIds.current.has(task.id)).map((task) => task.id),
       ...picturesNow.filter((image) => !seenIds.current.has(image.id)).map((image) => image.id),
     ]
+    // A node stops being newborn once this pass has placed it. Without the mark, its next own
+    // position write — a drag, a resize — would read as a fresh branch and snap it back to its row.
+    for (const id of fresh) seenIds.current.add(id)
     for (const comment of commentsNow) seenIds.current.add(comment.id)
     settle()
     const newest = fresh.at(-1)

@@ -1,0 +1,166 @@
+/* The offers the AI makes on the map: one panel, one dotted spoke per offer. */
+
+.map-proposals {
+  position: absolute;
+  top: 132px;
+  right: 16px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 300px;
+  max-height: calc(100% - 280px);
+  padding: 10px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: var(--text);
+}
+
+.map-proposals-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.map-proposals-title {
+  font-family: var(--font-serif);
+  font-size: 13px;
+}
+
+.map-proposals-count {
+  color: var(--text-faint);
+}
+
+.map-proposals-close {
+  margin-left: auto;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-faint);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.map-proposals-close:hover {
+  color: var(--text);
+  border-color: var(--edge-hover);
+}
+
+.map-proposals-status,
+.map-proposals-hint {
+  margin: 0;
+  color: var(--text-faint);
+  line-height: 16px;
+}
+
+/* The one message that is not calm news: LM Studio could not be reached, or is switched off. */
+.map-proposals-note {
+  margin: 0;
+  padding: 6px 8px;
+  border-left: 2px solid var(--edge-ai);
+  background: color-mix(in srgb, var(--edge-ai) 8%, transparent);
+  color: var(--text);
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.map-proposal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.map-proposal {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+}
+
+.map-proposal-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.map-proposal-text {
+  flex: 1 1 auto;
+  color: var(--text-faint);
+  line-height: 15px;
+  overflow-wrap: anywhere;
+}
+
+.map-proposal-arrow {
+  flex: 0 0 auto;
+  color: var(--edge-ai);
+}
+
+.map-proposal-topic {
+  flex: 0 1 auto;
+  font-family: var(--font-serif);
+  line-height: 15px;
+  overflow-wrap: anywhere;
+}
+
+.map-proposal-new {
+  margin-left: 5px;
+  padding: 1px 4px;
+  border: 1px solid color-mix(in srgb, var(--edge-ai) 45%, transparent);
+  border-radius: 999px;
+  color: var(--edge-ai);
+  font-size: 10px;
+}
+
+.map-proposal-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.map-proposal-actions button,
+.map-proposals-all {
+  padding: 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.map-proposal-accept:hover,
+.map-proposals-all:hover {
+  border-color: var(--edge-ai);
+  background: color-mix(in srgb, var(--edge-ai) 10%, transparent);
+}
+
+.map-proposal-dismiss:hover {
+  border-color: var(--edge-hover);
+  color: var(--text-faint);
+}
+
+.map-proposals-all {
+  align-self: flex-start;
+}
+
+/* An offered hub is drawn like a hub and kept apart from one by a dashed edge and a quiet fill. */
+.map-node-topic[data-ghost='1'] {
+  border-style: dashed;
+  background: color-mix(in srgb, var(--map-topic-color) 6%, var(--bg));
+}
+
+.map-topic-offer {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--map-topic-color) 18%, transparent);
+  color: var(--map-topic-color);
+  font-size: 10px;
+}

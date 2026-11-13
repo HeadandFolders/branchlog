@@ -1,6 +1,7 @@
 /* Concept Map: borderless pills on a faint dot grid. Every color is a token. */
 
-.map-canvas .react-flow__node-mapTask {
+.map-canvas .react-flow__node-mapTask,
+.map-canvas .react-flow__node-mapTopic {
   border: none;
   border-radius: 999px;
   background: transparent;
@@ -8,12 +9,15 @@
   cursor: pointer;
 }
 
-.map-canvas .react-flow__node-mapTask.dragging {
+.map-canvas .react-flow__node-mapTask.dragging,
+.map-canvas .react-flow__node-mapTopic.dragging {
   cursor: grabbing;
 }
 
 .map-canvas .react-flow__node-mapTask:focus,
-.map-canvas .react-flow__node-mapTask:focus-visible {
+.map-canvas .react-flow__node-mapTask:focus-visible,
+.map-canvas .react-flow__node-mapTopic:focus,
+.map-canvas .react-flow__node-mapTopic:focus-visible {
   outline: 1px solid var(--focus-ring);
   outline-offset: 2px;
 }
@@ -31,8 +35,34 @@
   transition: background-color 150ms cubic-bezier(0.2, 0, 0, 1);
 }
 
-.map-canvas .react-flow__node-mapTask:hover .map-node {
+.map-canvas .react-flow__node-mapTask:hover .map-node,
+.map-canvas .react-flow__node-mapTopic:hover .map-node {
   background: color-mix(in srgb, var(--line) 45%, var(--bg-subtle));
+}
+
+/* A topic hub is the same pill with its own color as a ring, dot and tint. */
+.map-node-topic {
+  border: 1px solid color-mix(in srgb, var(--map-topic-color) 50%, transparent);
+  background: color-mix(in srgb, var(--map-topic-color) 9%, var(--bg-subtle));
+  font-family: var(--font-serif);
+}
+
+.map-canvas .react-flow__node-mapTopic:hover .map-node-topic {
+  background: color-mix(in srgb, var(--map-topic-color) 16%, var(--bg-subtle));
+}
+
+.map-topic-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.map-topic-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--map-topic-color);
 }
 
 .map-node-text {
@@ -381,4 +411,216 @@
   margin: 0;
   font-size: 12px;
   color: var(--text-muted);
+}
+
+.map-tool-segment {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.map-tool-segment .map-tool[aria-pressed='true'] {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.map-unsorted-label {
+  font-style: italic;
+}
+
+.map-edge-topic:hover .react-flow__edge-path {
+  stroke: var(--edge-hover);
+}
+
+/* The topic panel: one scrim over the canvas, one column of controls. */
+.map-topic-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 64px;
+  background: color-mix(in srgb, var(--bg) 45%, transparent);
+}
+
+.map-topic-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 300px;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  color: var(--text);
+}
+
+.map-topic-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.map-topic-title {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  flex: none;
+}
+
+.map-topic-subject {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.map-topic-close {
+  display: flex;
+  flex: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+.map-topic-close:hover {
+  color: var(--text);
+}
+
+.map-topic-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.map-topic-input {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  padding: 6px 8px;
+  font: inherit;
+  color: var(--text);
+}
+
+.map-topic-input:focus-visible {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.map-topic-swatches {
+  display: flex;
+  gap: 8px;
+}
+
+.map-topic-swatch {
+  width: 14px;
+  height: 14px;
+  border: none;
+  border-radius: 999px;
+  background: var(--map-topic-color);
+  padding: 0;
+  cursor: pointer;
+}
+
+.map-topic-swatch[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--focus-ring);
+}
+
+.map-topic-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 220px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.map-topic-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  padding: 5px 8px;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.map-topic-option:hover {
+  background: var(--bg-subtle);
+}
+
+.map-topic-option[data-current='1'] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--map-topic-color) 60%, transparent);
+  background: color-mix(in srgb, var(--map-topic-color) 9%, transparent);
+}
+
+.map-topic-option-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.map-topic-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--text-muted);
+}
+
+.map-topic-error {
+  margin: 0;
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--dropped);
+}
+
+.map-topic-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.map-topic-save,
+.map-topic-delete {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.map-topic-save {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.map-topic-delete {
+  color: var(--text-muted);
+}
+
+.map-topic-delete:hover {
+  color: var(--dropped);
+}
+
+.map-topic-save:disabled,
+.map-topic-delete:disabled {
+  color: var(--text-faint);
+  cursor: default;
 }

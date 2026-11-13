@@ -14,10 +14,14 @@ interface Box {
   height: number
 }
 
+// The CSS box, not the screen box: this machine paints at 125% and a screen-space read comes back
+// as 24.000015 for a 24px target. Every use below is a CSS-pixel fact or a coordinate handed to
+// elementFromPoint and page.mouse, which are CSS pixels too.
 async function boxOf(locator: Locator): Promise<Box> {
-  const box = await locator.boundingBox()
-  if (!box) throw new Error('Missing box')
-  return box
+  return locator.evaluate((element) => {
+    const rect = element.getBoundingClientRect()
+    return { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+  })
 }
 
 function contains(outer: Box, inner: Box): boolean {
@@ -315,7 +319,9 @@ test('selected resize handles are 8px on tokens, clear of the controls, and gone
         box.x + box.width - (node.x + node.width),
         box.y + box.height - (node.y + node.height),
       )
-      expect(outside).toBeLessThanOrEqual(4)
+      // The node's own height is a measured fraction (42.0000076 on a 125% display), so the edge
+      // clearance is compared with the same sub-pixel dust the measurement itself carries.
+      expect(outside).toBeLessThanOrEqual(4.01)
       for (const control of controlBoxes) expect(intersects(box, control)).toBe(false)
     }
 

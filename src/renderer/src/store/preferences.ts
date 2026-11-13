@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { MapLayoutMode } from '@shared/types'
 import { useNotebook } from './notebook'
 
 interface PreferenceState {
@@ -7,6 +8,7 @@ interface PreferenceState {
   autoCarry: boolean
   highlightCarried: boolean
   mapExpandChains: boolean
+  mapLayout: MapLayoutMode
   loaded: boolean
   load: () => void
   setAutoSeparate: (on: boolean) => void
@@ -14,6 +16,7 @@ interface PreferenceState {
   setAutoCarry: (on: boolean) => void
   setHighlightCarried: (on: boolean) => void
   setMapExpandChains: (on: boolean) => void
+  setMapLayout: (mode: MapLayoutMode) => void
 }
 
 export const usePreferences = create<PreferenceState>((set, get) => ({
@@ -22,6 +25,7 @@ export const usePreferences = create<PreferenceState>((set, get) => ({
   autoCarry: true,
   highlightCarried: true,
   mapExpandChains: false,
+  mapLayout: 'mind',
   loaded: false,
 
   load: () => {
@@ -32,11 +36,12 @@ export const usePreferences = create<PreferenceState>((set, get) => ({
         autoCarry: window.branchlog.settings.autoCarry(),
         highlightCarried: window.branchlog.settings.highlightCarried(),
         mapExpandChains: window.branchlog.settings.mapExpandChains(),
+        mapLayout: window.branchlog.settings.mapLayout(),
         loaded: true,
       })
     } catch (error) {
       console.error(error)
-      set({ autoSeparate: true, swipeToPan: true, autoCarry: true, highlightCarried: true, mapExpandChains: false, loaded: true })
+      set({ autoSeparate: true, swipeToPan: true, autoCarry: true, highlightCarried: true, mapExpandChains: false, mapLayout: 'mind', loaded: true })
     }
   },
 
@@ -82,6 +87,15 @@ export const usePreferences = create<PreferenceState>((set, get) => ({
     const wrote = window.branchlog.settings.setMapExpandChains(on)
     if (wrote.ok) return
     set({ mapExpandChains: previous })
+    useNotebook.setState({ error: 'Could not save that setting.' })
+  },
+
+  setMapLayout: (mode) => {
+    const previous = get().mapLayout
+    set({ mapLayout: mode })
+    const wrote = window.branchlog.settings.setMapLayout(mode)
+    if (wrote.ok) return
+    set({ mapLayout: previous })
     useNotebook.setState({ error: 'Could not save that setting.' })
   },
 }))

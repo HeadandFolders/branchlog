@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -63,17 +64,21 @@ function seedPlainNotebook(userData: string): void {
   )
   const day = (offset: number): string =>
     new Date(Date.UTC(2026, 8, 7) + offset * 86_400_000).toISOString().slice(0, 10)
+  // A task id only survives the main process's validation when it is a UUID, and the drag below
+  // writes one, so the seeded notebook has to look exactly like one the page built.
+  const milk = [randomUUID(), randomUUID(), randomUUID()]
+  const plain = Array.from({ length: PLAIN_TASKS }, () => randomUUID())
   db.transaction(() => {
     db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('autoCarry', '0')`).run()
-    insert.run('milk-1', 'Milk', day(0), null, null, '', 0)
-    insert.run('milk-2', 'Milk', day(1), null, 'milk-1', 'milk-1', 0)
-    insert.run('milk-3', 'Milk', day(2), null, 'milk-2', 'milk-1', 0)
+    insert.run(milk[0], 'Milk', day(0), null, null, '', 0)
+    insert.run(milk[1], 'Milk', day(1), null, milk[0], milk[0], 0)
+    insert.run(milk[2], 'Milk', day(2), null, milk[1], milk[0], 0)
     for (let index = 0; index < PLAIN_TASKS; index += 1) {
-      insert.run(`p-${index}`, `Plain task ${index}`, day(index % 60), null, null, '', index % 40)
+      insert.run(plain[index], `Plain task ${index}`, day(index % 60), null, null, '', index % 40)
     }
     for (let index = 0; index < BRANCH_TASKS; index += 1) {
-      const parent = `p-${(index * 7) % PLAIN_TASKS}`
-      insert.run(`b-${index}`, `Branch child ${index}`, day((index * 3) % 60), parent, null, '', 30)
+      const parent = plain[(index * 7) % PLAIN_TASKS]
+      insert.run(randomUUID(), `Branch child ${index}`, day((index * 3) % 60), parent, null, '', 30)
     }
   })()
   db.close()
@@ -170,15 +175,6 @@ async function measureDone(logFile: string): Promise<boolean> {
   }
 }
 
-async function mapChunksLoaded(page: Page): Promise<string[]> {
-  return page.evaluate(() =>
-    performance
-      .getEntriesByType('resource')
-      .map((entry) => entry.name)
-      .filter((name) => name.includes('ConceptMap')),
-  )
-}
-
 test('the map lives in its own lazy chunk and never loads at startup', async () => {
   const files = await chunkFiles()
   expect(files.concept.length).toBeGreaterThan(0)
@@ -203,13 +199,30 @@ test('the map lives in its own lazy chunk and never loads at startup', async () 
   try {
     await page.locator('[data-task-text], [aria-label="New task"]').first().waitFor()
     await page.waitForTimeout(300)
-    expect(await mapChunksLoaded(page)).toEqual([])
+    // Resource timing records nothing for file:// subresources, so "not at startup" is read off the
+    // document: the scripts and preloads the build stamps into index.html are the whole startup set,
+    // and a dynamic import never adds one.
+    const startupRefs = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLScriptElement | HTMLLinkElement>('script[src], link[rel="modulepreload"], link[rel="preload"]')].map(
+        (element) => element.src,
+      ),
+    )
+    expect(startupRefs.some((src) => src.includes('ConceptMap'))).toBe(false)
+
+    // CDP sees the fetch that resource timing does not, so the other half is proven positively.
+    const session = await page.context().newCDPSession(page)
+    const fetched: string[] = []
+    session.on('Network.requestWillBeSent', (event: { request: { url: string } }) => {
+      if (event.request.url.includes('ConceptMap')) fetched.push(event.request.url)
+    })
+    await session.send('Network.enable')
 
     await page.keyboard.press(`${modifier}+M`)
     // The daily canvas is React Flow too, so the probe has to name the map: this div only exists
     // once the lazy chunk has been fetched and executed.
     await expect(page.locator('.map-canvas')).toBeVisible({ timeout: 10_000 })
-    expect((await mapChunksLoaded(page)).length).toBeGreaterThan(0)
+    await expect.poll(() => fetched.length, { timeout: 5_000 }).toBeGreaterThan(0)
+    await session.detach()
   } finally {
     await closeApp(app, userData)
   }
@@ -336,7 +349,8 @@ test('the map opens, pans and drags on a 2,300-task notebook', async () => {
 
     const target = await page.evaluate(() => {
       // A plain task, never the collapsed milk chain: a chain node saves under its latest copy's id.
-      const element = document.querySelector<HTMLElement>('.map-canvas .react-flow__node[data-id^="p-"]')
+      const nodes = [...document.querySelectorAll<HTMLElement>('.map-canvas .react-flow__node[data-id]')]
+      const element = nodes.find((node) => node.querySelector('.map-node-text')?.textContent?.startsWith('Plain task'))
       if (!element) throw new Error('No node to drag')
       const rect = element.getBoundingClientRect()
       return { id: element.dataset.id ?? '', x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }

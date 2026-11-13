@@ -11,7 +11,7 @@ import {
   type Brief,
   type BriefView,
 } from '@shared/ai-briefs'
-import { getBrief, insertBrief, listBriefs, writeBriefRead } from './ai-store'
+import { getBrief, insertBrief, listBriefs, setBriefName, writeBriefRead } from './ai-store'
 
 const READ_CHUNK_BYTES = 16 * 1024
 const HEAD_READ_BYTES = 64 * 1024
@@ -244,6 +244,22 @@ export function refreshBrief(id: string): Brief {
     mtimeMs: read.mtimeMs,
     updatedAt: new Date().toISOString(),
   })
+}
+
+// The name is what '@' answers to, and it belongs to the person, not to the file: the path keeps its
+// own name on disk. A rename changes only this row, so a task that still says the old word keeps its
+// binding by id and stops being a reference — nothing here rewrites the notebook.
+export function renameBrief(id: string, name: string): Brief {
+  const brief = getBrief(id)
+  if (!brief) throw new BriefError('No such brief.')
+  const invalid = briefNameError(name)
+  if (invalid !== null) throw new BriefError(invalid)
+  const taken = listBriefs()
+    .filter((other) => other.id !== id)
+    .map((other) => other.name)
+  const trimmed = name.trim()
+  if (briefNameTaken(trimmed, taken)) throw new BriefError(`A brief named "${trimmed}" is already linked.`)
+  return setBriefName(id, trimmed, new Date().toISOString())
 }
 
 export interface BriefFile {

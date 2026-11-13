@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { DAY_NOTE_MAX_CHARS } from '@shared/day-note'
 
 const WRITE_DELAY_MS = 400
 
@@ -11,13 +12,22 @@ interface DayNoteState {
   open: (date: string) => Promise<void>
   start: () => void
   stop: () => void
-  change: (text: string) => void
+  change: (text: string, caret?: number | null) => void
   flush: () => void
 }
 
 let timer: number | null = null
 let pendingDate: string | null = null
 let pendingText = ''
+// The caret a reference accept wants back, remembered with the text it belongs to so the field can take
+// it exactly once, on the render that shows that text.
+let pendingCaret: { text: string; caret: number } | null = null
+
+export function takeNoteCaret(text: string): number | null {
+  const pending = pendingCaret
+  pendingCaret = null
+  return pending?.text === text ? pending.caret : null
+}
 
 // One write at a time, and always for the date the text belongs to — leaving the day flushes the note
 // that was being typed rather than dropping it.
@@ -52,6 +62,7 @@ export const useDayNote = create<DayNoteState>((set, get) => ({
 
   open: async (date) => {
     if (get().date !== date) writeNow()
+    pendingCaret = null
     set({ date, text: '', saved: '', editing: false, error: null })
     try {
       const note = await window.branchlog.dayNote.get(date)
@@ -71,8 +82,16 @@ export const useDayNote = create<DayNoteState>((set, get) => ({
     writeNow()
   },
 
-  change: (text) => {
-    set({ text })
+  change: (text, caret = null) => {
+    // The limit belongs to the note itself, so a write that would pass it — a reference dropped into a
+    // nearly full note — is refused here rather than half applied and then rejected by the database.
+    if (text.length > DAY_NOTE_MAX_CHARS) {
+      pendingCaret = null
+      set({ error: `A day note is at most ${DAY_NOTE_MAX_CHARS} characters.` })
+      return
+    }
+    pendingCaret = caret === null ? null : { text, caret }
+    set({ text, error: null })
     pendingDate = get().date
     pendingText = text
     if (timer !== null) clearTimeout(timer)
