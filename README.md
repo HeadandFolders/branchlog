@@ -1,18 +1,29 @@
 # Branchlog
 
-**A local-first desktop notebook that remembers where each task came from.**
+**AI-powered project management software that runs on your desktop.**
 
-Start with today's checklist. When a task leads to another, branch it to the right. When the same work takes another day, carry it forward. Yesterday's page stays intact, and the Concept Map shows how the work unfolded.
+Break a project into connected branches on an infinite canvas. As you plan, a local AI model can ask for missing details or suggest smaller steps **without waiting for you to prompt it**. Open the Concept Map to see how today's work connects to the original goal.
 
-![Branchlog daily canvas with a podcast checklist, two margin notes on the left, and follow-up tasks on the right](docs/screenshots/daily-canvas.png)
+![Branchlog's project canvas with AI comments on the left, a podcast production plan in the center, and smaller steps branching to the right](docs/screenshots/daily-canvas.png)
 
-*Daily canvas, light theme. The screenshots use a fictional podcast project and sample comments.*
+*The daily canvas in light mode. Both screenshots use a fictional podcast project and sample comments.*
 
-## Follow a task across days
+## AI feedback as you plan
 
-Suppose you recorded a beehive for a podcast. **Mix the opening scene** is a new task that came out of that recording. If the mix is still unfinished tomorrow, it's the same task, not another follow-up.
+Once you [enable margin comments](#optional-connect-lm-studio), the model can leave a short note beside an entry when you pause typing. It can ask you to define a vague goal or suggest breaking a large task into smaller steps. For example:
 
-| What happened | In the notebook | On the map |
+| You write | The model might ask |
+| --- | --- |
+| Improve the podcast intro | Should the intro be shorter, or is the narration hard to hear over the music? |
+| Publish the first episode | Would it help to split this into a final audio check, guest approval, and scheduling the release? |
+
+The model can stay silent when an entry is already clear. It never rewrites your plan or creates tasks for you. Reply in the margin, turn a suggestion into a branch yourself, or use **Ask AI** in a branch when you want a direct answer.
+
+## Trace a project from the first idea to delivery
+
+For a podcast episode, the interview, sound recording, and cover art can develop in parallel. The Concept Map shows where each branch began and which work continued across days. For example, **Mix the opening scene** follows **Record the hive at dawn**. If the mix takes two days, both days belong to the same task.
+
+| What happened | On the daily canvas | On the map |
 | --- | --- | --- |
 | One task led to another | Click the branch dot or press `Alt+Enter`. Use `Ctrl/Cmd+K` to branch from an earlier day. | A solid arrow points to the new task. |
 | Work continued the next day | Unfinished tasks carry forward automatically by default. Turn this off in the menu, or let an individual task go. | A days badge groups the copies. Expand it to see the dashed link between them. |
@@ -21,16 +32,16 @@ Suppose you recorded a beehive for a podcast. **Mix the opening scene** is a new
 
 *Concept Map, dark theme. Open it with `Ctrl/Cmd+M`. Select a task to return to its page, or use `Ctrl/Cmd+K` on the map to find it.*
 
-## Working in the notebook
+## Plan and review your work
 
-- **Write:** Press `Enter` for a new task or `Shift+Enter` for a line break. Add a note under the date for context that doesn't need a checkbox.
-- **Arrange:** Drag and resize branches on the canvas. Paste or drop images, then resize or crop them without changing the original image.
-- **Review:** Open **Calendar** from the menu to see which days you completed work. Click a day to reopen its page.
+- **Set the day's focus:** Add a goal or decision under the date. Press `Enter` for a new task or `Shift+Enter` for a line break.
+- **Organize the canvas:** Drag and resize branches. Paste or drop reference images beside the work they inform, then resize or crop them without changing the originals.
+- **Review progress:** Open **Calendar** to see when you completed work. Click a day to revisit its plan and notes.
 - **Customize:** Open Theme Lab with `Ctrl/Cmd+Shift+T` to adjust the light and dark palettes.
 
 ## Run from source
 
-Branchlog is in development. The notebook works offline without an account or a model. Installers and one-file notebook import/export are not available yet.
+Branchlog is local-first. You can plan and track projects offline without an account or a model. The app is in development; installers and one-file import/export are not available yet.
 
 Use **Node.js 24** and npm. From a terminal:
 
@@ -47,9 +58,9 @@ The install script rebuilds `better-sqlite3` for Electron. If compilation fails,
 
 1. Load a model in LM Studio and start its local server.
 2. Open **AI margin** with `Ctrl/Cmd+,`. Check the server address (default `http://localhost:1234/v1`) and choose **Test connection**.
-3. Turn on **Enable margin comments**. Suggestions appear on the left. For a specific question, use **Ask AI** in a branch. Select a phrase to keep it visible and hide the rest of the answer.
+3. Turn on **Enable margin comments**. By default, Branchlog waits for a 2.5-second pause in typing before requesting feedback on an eligible entry in the main list.
 
-Under **Project briefs**, link Markdown files and reference them with `@` in a task or day note. Branchlog reads the linked files but does not edit them. Model responses stay separate from your writing.
+To give the model project context, link Markdown files under **Project briefs** and reference them with `@` in a task or day note. Branchlog reads the linked files but does not edit them. You can select a phrase in a response to keep it visible and hide the rest.
 
 **Privacy:** Margin comments are off by default. AI requests send relevant notebook text and selected brief context to the configured server. Keep the server on `localhost` if you want that context to stay on this computer.
 
