@@ -11,6 +11,7 @@ import type { Task } from '@shared/types'
 import { splitRequestPrefix } from '@shared/ai-request'
 import { refsForTask, withBriefContext } from './ai-brief-context'
 import { ancestorsOf } from './ai-context'
+import { contextTokensFor } from './ai-context-window'
 import { finishAiFlight, isCurrentAiFlight, startAiFlight } from './ai-flight'
 import { readAiSettings } from './ai-settings-store'
 import { parseCommentJson, parseReplyJson } from './ai-parse'
@@ -39,6 +40,7 @@ export async function requestComment(input: CommentRequest): Promise<AiCommentRe
   try {
     const refs = refsForTask(task)
     const project = projectForComment(task)
+    const contextTokens = await contextTokensFor(settings)
     const messages = withBriefContext({
       messages: buildCommentMessages(
         task,
@@ -48,7 +50,7 @@ export async function requestComment(input: CommentRequest): Promise<AiCommentRe
       ),
       briefIds: briefIdsForProject(refs.briefIds, project.projectId),
       dayNote: refs.dayNote,
-      modelContextTokens: settings.modelContextTokens,
+      modelContextTokens: contextTokens,
       answerMaxChars: settings.answerMaxChars,
     })
     const reply = await requestChat({
@@ -104,7 +106,7 @@ export async function replyToComment(input: CommentReplyInput): Promise<AiReplyR
       messages: withBriefContext({
         messages: buildReplyMessages(task, comment, input.text, settings.requestClarify),
         ...refsForTask(task),
-        modelContextTokens: settings.modelContextTokens,
+        modelContextTokens: await contextTokensFor(settings),
         answerMaxChars: settings.answerMaxChars,
       }),
       schema: REPLY_SCHEMA,

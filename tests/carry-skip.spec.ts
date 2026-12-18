@@ -17,7 +17,7 @@ const opened: { db: Database.Database; dir: string }[] = []
 interface Row {
   id: string
   text: string
-  done: number
+  status: string
   dateCreated: string
   dateCompleted: string | null
   parentId: string | null
@@ -64,7 +64,7 @@ function reopen(db: Database.Database): Database.Database {
 function rows(db: Database.Database): Row[] {
   return db
     .prepare(
-      `SELECT id, text, done, dateCreated, dateCompleted, parentId, x, y, width, height, side, orderIndex,
+      `SELECT id, text, status, dateCreated, dateCompleted, parentId, x, y, width, height, side, orderIndex,
               carriedFromId, chainId, droppedAt
        FROM tasks
        ORDER BY dateCreated, side, orderIndex, rowid`,
@@ -96,16 +96,16 @@ function insert(
   const id = row.id ?? randomUUID()
   db.prepare(
     `INSERT INTO tasks (
-       id, text, done, dateCreated, dateCompleted, parentId, x, y, width, height, side, orderIndex,
+       id, text, status, dateCreated, dateCompleted, parentId, x, y, width, height, side, orderIndex,
        carriedFromId, chainId, droppedAt
      ) VALUES (
-       @id, @text, @done, @dateCreated, @dateCompleted, @parentId, @x, @y, @width, @height, @side, @orderIndex,
+       @id, @text, @status, @dateCreated, @dateCompleted, @parentId, @x, @y, @width, @height, @side, @orderIndex,
        @carriedFromId, @chainId, @droppedAt
      )`,
   ).run({
     id,
     text: row.text,
-    done: row.done ?? 0,
+    status: row.status ?? 'unchecked',
     dateCreated: row.dateCreated,
     dateCompleted: row.dateCompleted ?? null,
     parentId: row.parentId ?? null,
@@ -433,7 +433,7 @@ test('writing to a deleted id changes nothing and inserts nothing', () => {
     { id: carried.id, text: 'late text' },
     { id: carried.id, x: 12, y: 34 },
     { id: carried.id, width: 200, height: 40 },
-    { id: carried.id, done: true },
+    { id: carried.id, status: 'checked' },
   ]) {
     expect(() => updateTask(input)).toThrow('Invalid task')
   }

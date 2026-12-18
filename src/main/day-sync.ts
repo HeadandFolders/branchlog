@@ -23,15 +23,15 @@ export function replaceDay(date: string, tasks: Task[]): void {
 
     const upsert = db.prepare(
       `INSERT INTO tasks (
-         id, text, done, dateCreated, dateCompleted, parentId, x, y, width, height, side, orderIndex,
+         id, text, status, dateCreated, dateCompleted, parentId, x, y, width, height, side, orderIndex,
          carriedFromId, chainId, droppedAt, projectId, projectHoldDismissed
        ) VALUES (
-         @id, @text, @done, @dateCreated, @dateCompleted, NULL, @x, @y, @width, @height, @side, @orderIndex,
+         @id, @text, @status, @dateCreated, @dateCompleted, NULL, @x, @y, @width, @height, @side, @orderIndex,
          NULL, @chainId, @droppedAt, (SELECT id FROM aiBriefs WHERE id = @projectId), @dismissed
        )
        ON CONFLICT(id) DO UPDATE SET
          text = excluded.text,
-         done = excluded.done,
+         status = excluded.status,
          dateCreated = excluded.dateCreated,
          dateCompleted = excluded.dateCompleted,
          x = excluded.x,
@@ -53,7 +53,7 @@ export function replaceDay(date: string, tasks: Task[]): void {
       upsert.run({
         id: task.id,
         text: task.text,
-        done: task.done ? 1 : 0,
+        status: task.status,
         dateCreated: task.dateCreated,
         dateCompleted: task.dateCompleted,
         x: task.x,

@@ -4,12 +4,12 @@ import {
   CHAT_TIMEOUT_MS_RANGE,
   isPrivateAddress,
   MAX_COMMENTS_RANGE,
-  MODEL_CONTEXT_TOKENS_RANGE,
   PAUSE_DELAY_RANGE,
   parseBaseUrl,
 } from '@shared/ai-settings'
 import { useAiSettings } from '../store/ai-settings'
 import { BriefsPanel } from './BriefsPanel'
+import { ModelContextSection } from './ModelContextSection'
 
 function validUrl(value: string): boolean {
   try {
@@ -20,7 +20,7 @@ function validUrl(value: string): boolean {
   }
 }
 
-type NumberSetting = 'maxCommentsPerDay' | 'pauseDelayMs' | 'answerMaxChars' | 'chatTimeoutMs' | 'modelContextTokens'
+type NumberSetting = 'maxCommentsPerDay' | 'pauseDelayMs' | 'answerMaxChars' | 'chatTimeoutMs'
 
 export function AiSettings() {
   const open = useAiSettings((state) => state.open)
@@ -156,28 +156,7 @@ function AiSettingsPanel() {
             }
           />
         </label>
-        <label>
-          Model context (tokens)
-          <input
-            type="number"
-            min={MODEL_CONTEXT_TOKENS_RANGE.min}
-            max={MODEL_CONTEXT_TOKENS_RANGE.max}
-            step={512}
-            value={settings.modelContextTokens}
-            onChange={(event) =>
-              numberCommit(
-                event.target.value,
-                'modelContextTokens',
-                MODEL_CONTEXT_TOKENS_RANGE.min,
-                MODEL_CONTEXT_TOKENS_RANGE.max,
-              )
-            }
-          />
-        </label>
-        <p className="ai-settings-note">
-          Set the context to the length LM Studio loaded the model with. An answer past the character limit is cut at
-          its last full sentence and marked as truncated.
-        </p>
+        <ModelContextSection />
         {remote ? (
           <p className="ai-settings-note" role="note" data-ai-remote-note="true">
             This address is not on your machine or private network. Your task text would be sent to it.

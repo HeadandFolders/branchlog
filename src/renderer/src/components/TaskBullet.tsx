@@ -10,10 +10,10 @@ import {
   type RefObject,
 } from 'react'
 import { Handle, Position } from '@xyflow/react'
-import { Check, CheckCheck } from 'lucide-react'
+import { Apple, Check, CheckCheck } from 'lucide-react'
 import type { Task } from '@shared/types'
 import { branchFromTask, branchShortcutLabel } from '../lib/branch-from'
-import { finishedLaterLabel } from '../lib/state-label'
+import { finishedLaterLabel, statusLabel } from '../lib/state-label'
 import { AiThinkingDots } from './AiThinkingDots'
 import { AiResolvedMarks } from './AiResolvedMarks'
 import { CarriedMark } from './CarriedMark'
@@ -24,9 +24,11 @@ import { TaskActions, useTaskActionSpace } from './TaskActions'
 import { caretOffsets, insertPlainText } from '../lib/caret'
 import { useTaskFieldFocus } from '../lib/field-focus'
 import { textDirection } from '../lib/direction'
+import { useTaskRowState } from '../lib/task-row-state'
 import { handleTaskBeforeInput, handleTaskKey } from '../lib/task-keys'
 import { batchEdits, markInput } from '../store/history'
 import { useNotebook } from '../store/notebook'
+import { openStatusMenu } from '../store/status-menu'
 import { tempCountRender } from '../temp-first-paint'
 
 interface BulletTextProps {
@@ -129,27 +131,28 @@ export function TaskBullet({ task }: TaskBulletProps) {
   const ref = useRef<HTMLDivElement>(null)
   const updateText = useNotebook((state) => state.updateText)
   const flushText = useNotebook((state) => state.flushText)
-  const toggleDone = useNotebook((state) => state.toggleDone)
+  const cycleStatus = useNotebook((state) => state.cycleStatus)
   const goToDate = useNotebook((state) => state.goToDate)
-  const chainState = useNotebook((state) => state.chainStates[task.id])
   const createTask = useNotebook((state) => state.createTask)
   const createBranch = useNotebook((state) => state.createBranch)
   const setFocusedId = useNotebook((state) => state.setFocusedId)
   const editing = useNotebook((state) => state.focusedId === task.id)
   const splitLock = useRef(false)
   useTaskFieldFocus(ref, task.id, editing)
-  const derivedState = chainState?.state ?? (task.done ? 'done' : task.droppedAt ? 'dropped' : 'open')
-  const finishedLater = derivedState === 'finished-later'
-  const shownDone = task.done || finishedLater
-  const carriedFromDay = chainState?.carriedFromDay ?? null
-  const carriedDays = chainState?.carriedDays ?? 0
-  const isCarriedCopy = derivedState === 'open' && carriedFromDay !== null && carriedDays > 0
-  const droppedOn = derivedState === 'dropped' ? (chainState?.date ?? task.droppedAt) : null
-  const canLetGo = derivedState === 'open' && !task.done
+  const {
+    chainState,
+    derivedState,
+    finishedLater,
+    shownDone,
+    carriedFromDay,
+    carriedDays,
+    isCarriedCopy,
+    droppedOn,
+    canLetGo,
+    finishedLabel,
+    isIdea,
+  } = useTaskRowState(task)
   const actionSpace = useTaskActionSpace(task.side === 'right')
-  const finishedLabel = chainState?.date
-    ? `${finishedLaterLabel(chainState.date)}. Activate to open.`
-    : 'Finished later. Activate to open.'
 
   const openFinishedCopy = async (): Promise<void> => {
     if (!chainState?.copyId || !chainState.copyDate) return
@@ -191,6 +194,7 @@ export function TaskBullet({ task }: TaskBulletProps) {
     <div
       data-task-row={task.id}
       data-state={derivedState}
+      data-idea={isIdea ? 'true' : undefined}
       data-editing={editing ? 'true' : 'false'}
       data-carried={isCarriedCopy ? carriedDays : undefined}
       data-tint={isCarriedCopy ? Math.min(3, carriedDays) : undefined}
@@ -206,16 +210,30 @@ export function TaskBullet({ task }: TaskBulletProps) {
         role="checkbox"
         aria-checked={shownDone}
         aria-readonly={finishedLater || undefined}
-        aria-label={finishedLater ? finishedLabel : task.done ? 'Mark task not done' : 'Mark task done'}
+        aria-label={
+          finishedLater
+            ? finishedLabel
+            : statusLabel(task.status)
+        }
         title={finishedLater && chainState?.date ? finishedLaterLabel(chainState.date) : undefined}
         className="task-check nopan flex items-center justify-center"
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => {
           if (finishedLater) void openFinishedCopy()
-          else void toggleDone(task.id)
+          else void cycleStatus(task.id)
+        }}
+        onContextMenu={(event) => {
+          if (finishedLater) return
+          event.preventDefault()
+          event.stopPropagation()
+          openStatusMenu(event.currentTarget, task.id)
         }}
       >
-        {shownDone ? (finishedLater ? <CheckCheck size={12} strokeWidth={2.5} /> : <Check size={12} strokeWidth={2.5} />) : null}
+        {isIdea ? (
+          <Apple size={12} strokeWidth={2.5} />
+        ) : shownDone ? (
+          finishedLater ? <CheckCheck size={12} strokeWidth={2.5} /> : <Check size={12} strokeWidth={2.5} />
+        ) : null}
       </button>
       <div
         className="task-text-wrap relative min-w-0 flex-1"
@@ -256,12 +274,9 @@ export function TaskBullet({ task }: TaskBulletProps) {
           onBeforeInput={(event) => handleTaskBeforeInput(event, splitLock, splitAtCaret)}
           onKeyDown={(event) => handleTaskKey(event, task, splitLock, splitAtCaret)}
         />
-        <TaskActions
-          taskId={task.id}
-          branch={task.side === 'right'}
-          canLetGo={canLetGo}
-          dropped={task.droppedAt !== null}
-        />
+        {task.side === 'main' ? (
+          <TaskActions taskId={task.id} branch={false} canLetGo={canLetGo} dropped={task.droppedAt !== null} />
+        ) : null}
       </div>
       {task.side === 'main' ? <ProjectHoldAction taskId={task.id} /> : null}
       <button

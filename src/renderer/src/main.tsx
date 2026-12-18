@@ -19,6 +19,7 @@ import './styles/continuation.css'
 import './styles/task-states.css'
 import './styles/task-actions.css'
 import './styles/shortcuts-hint.css'
+import './styles/ideas.css'
 
 const root = document.getElementById('root')
 if (!root) throw new Error('Root element missing')

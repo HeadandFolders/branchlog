@@ -17,7 +17,7 @@ import { buildCanvasNodes } from '../src/renderer/src/lib/canvas-graph'
 import { buildCommentEdges, commentStructureKey } from '../src/renderer/src/lib/canvas-ai'
 
 const current: Task = {
-  id: 'branch', text: 'How should I start?', done: false, dateCreated: '2026-11-09', dateCompleted: null,
+  id: 'branch', text: 'How should I start?', status: 'unchecked', done: false, dateCreated: '2026-11-09', dateCompleted: null,
   parentId: 'parent', side: 'right', x: 600, y: 20, width: 320, height: 0, orderIndex: 0,
   carriedFromId: null, chainId: 'branch', droppedAt: null,
 }

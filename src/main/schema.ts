@@ -42,7 +42,8 @@ export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS tasks (
   id TEXT PRIMARY KEY,
   text TEXT NOT NULL DEFAULT '',
-  done INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1)),
+  status TEXT NOT NULL DEFAULT 'unchecked'
+    CHECK (status IN ('unchecked', 'checked', 'idea')),
   dateCreated TEXT NOT NULL,
   dateCompleted TEXT,
   parentId TEXT REFERENCES tasks(id) ON DELETE CASCADE,
@@ -62,6 +63,8 @@ CREATE TABLE IF NOT EXISTS tasks (
 CREATE INDEX IF NOT EXISTS idx_tasks_date ON tasks(dateCreated, side, orderIndex);
 CREATE INDEX IF NOT EXISTS idx_tasks_parent ON tasks(parentId);
 CREATE INDEX IF NOT EXISTS idx_tasks_completed ON tasks(dateCompleted);
+-- idx_tasks_status is not declared here: CREATE TABLE IF NOT EXISTS leaves an old tasks table alone,
+-- and an index on a column migrateTasks has not added yet aborts the whole boot. migrate.ts adds it.
 
 CREATE TABLE IF NOT EXISTS aiComments (
   id TEXT PRIMARY KEY,

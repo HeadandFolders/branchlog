@@ -181,8 +181,8 @@ test.describe('deleting a task removes its descendants', () => {
     db.pragma('foreign_keys = ON')
     const insertTask = db.prepare(
       `INSERT INTO tasks (
-         id, text, done, dateCreated, dateCompleted, parentId, x, y, side, orderIndex
-       ) VALUES (?, ?, 0, ?, NULL, ?, ?, ?, 'right', 0)`,
+         id, text, status, dateCreated, dateCompleted, parentId, x, y, side, orderIndex
+       ) VALUES (?, ?, 'unchecked', ?, NULL, ?, ?, ?, 'right', 0)`,
     )
     insertTask.run(childId, 'Child', '2020-03-04', parentId, 30, 50)
     insertTask.run(grandId, 'Grandchild', '2020-04-05', childId, 80, 90)

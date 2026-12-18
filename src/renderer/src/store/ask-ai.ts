@@ -32,7 +32,7 @@ export const useAskAi = create<AskAiState>((set, get) => ({
     const notebook = useNotebook.getState()
     const task = notebook.tasks.find((item) => item.id === taskId)
     if (!notebook.ready || !task || task.side !== 'right' || task.done || task.droppedAt !== null) return
-    if (!useAiSettings.getState().settings.enabled || task.text.trim() === '' || useAiComments.getState().replyingId) return
+    if (!useAiSettings.getState().settings.enabled || task.text.trim() === '' || useAiComments.getState().pendingReply) return
     get().cancel()
     const date = notebook.currentDate
     const requestId = crypto.randomUUID()

@@ -23,7 +23,7 @@ const opened: { db: Database.Database; dir: string }[] = []
 interface Row {
   id: string
   text: string
-  done: number
+  status: string
   dateCreated: string
   dateCompleted: string | null
   parentId: string | null
@@ -64,7 +64,7 @@ function openDb(): Database.Database {
 function rows(db: Database.Database): Row[] {
   return db
     .prepare(
-      `SELECT id, text, done, dateCreated, dateCompleted, parentId, x, y, width, height, side, orderIndex,
+      `SELECT id, text, status, dateCreated, dateCompleted, parentId, x, y, width, height, side, orderIndex,
               carriedFromId, chainId, droppedAt
        FROM tasks
        ORDER BY dateCreated, side, orderIndex, rowid`,
@@ -83,16 +83,16 @@ function insert(
   const id = row.id ?? randomUUID()
   db.prepare(
     `INSERT INTO tasks (
-       id, text, done, dateCreated, dateCompleted, parentId, x, y, width, height, side, orderIndex,
+       id, text, status, dateCreated, dateCompleted, parentId, x, y, width, height, side, orderIndex,
        carriedFromId, chainId, droppedAt
      ) VALUES (
-       @id, @text, @done, @dateCreated, @dateCompleted, @parentId, @x, @y, @width, @height, @side, @orderIndex,
+       @id, @text, @status, @dateCreated, @dateCompleted, @parentId, @x, @y, @width, @height, @side, @orderIndex,
        @carriedFromId, @chainId, @droppedAt
      )`,
   ).run({
     id,
     text: row.text,
-    done: row.done ?? 0,
+    status: row.status ?? 'unchecked',
     dateCreated: row.dateCreated,
     dateCompleted: row.dateCompleted ?? null,
     parentId: row.parentId ?? null,
@@ -145,7 +145,7 @@ test('an unfinished task is copied onto the next day and the original stays', ()
     dateCreated: '2026-11-02',
     dateCompleted: null,
     droppedAt: null,
-    done: 0,
+    status: 'unchecked',
     side: 'main',
     parentId: null,
     carriedFromId: first,
@@ -161,7 +161,7 @@ test('an unfinished task is copied onto the next day and the original stays', ()
 test('finished, dropped, and old tasks stay where they are', () => {
   const db = openDb()
   at('2026-11-15T12:00:00')
-  insert(db, { text: 'done', dateCreated: '2026-11-14', done: 1, dateCompleted: '2026-11-14' })
+  insert(db, { text: 'done', dateCreated: '2026-11-14', status: 'checked', dateCompleted: '2026-11-14' })
   const dropped = insert(db, { text: 'dropped', dateCreated: '2026-11-14' })
   dropTask(db, dropped)
   insert(db, { text: 'old', dateCreated: '2026-10-31' })
@@ -263,7 +263,7 @@ test('unfinished branches come along and a branch of a finished parent joins the
     dateCreated: '2026-11-01',
     side: 'right',
     parentId: parent,
-    done: 1,
+    status: 'checked',
     dateCompleted: '2026-11-01',
     x: 1,
     y: 2,
@@ -272,7 +272,7 @@ test('unfinished branches come along and a branch of a finished parent joins the
   const finishedParent = insert(db, {
     text: 'finished parent',
     dateCreated: '2026-11-01',
-    done: 1,
+    status: 'checked',
     dateCompleted: '2026-11-01',
     orderIndex: 1,
   })
@@ -476,8 +476,8 @@ test('five thousand tasks carry on the chain index', () => {
   db.pragma('busy_timeout = 2000')
   at('2026-11-01T12:00:00')
   const seed = db.prepare(
-    `INSERT INTO tasks (id, text, done, dateCreated, side, orderIndex, chainId)
-     VALUES (?, ?, 0, '2026-11-01', 'main', ?, ?)`,
+    `INSERT INTO tasks (id, text, status, dateCreated, side, orderIndex, chainId)
+     VALUES (?, ?, 'unchecked', '2026-11-01', 'main', ?, ?)`,
   )
   const write = db.transaction(() => {
     for (let index = 0; index < 5000; index += 1) {

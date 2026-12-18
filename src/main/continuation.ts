@@ -1,5 +1,6 @@
 import { BRANCH_WIDTH } from '@shared/branch-size'
 import { localDateKey } from '@shared/dates'
+import { isCheckedStatus, isTaskStatus } from '@shared/task-status'
 import type { Continuation, CreateContinuationInput, EarlierTask, Task } from '@shared/types'
 import { getDatabase } from './database'
 
@@ -7,7 +8,7 @@ interface EarlierRow {
   id: string
   text: string
   dateCreated: string
-  done: number
+  status: string
 }
 
 interface ContinuationRow {
@@ -52,14 +53,15 @@ export function createContinuation(input: CreateContinuationInput): { task: Task
 
     db.prepare(
       `INSERT INTO tasks (
-         id, text, done, dateCreated, dateCompleted, parentId, x, y, width, height, side, orderIndex,
+         id, text, status, dateCreated, dateCompleted, parentId, x, y, width, height, side, orderIndex,
          carriedFromId, chainId, droppedAt, projectId
-       ) VALUES (?, ?, 0, ?, NULL, ?, 0, 0, ?, 0, 'main', ?, NULL, ?, NULL, ?)`,
+       ) VALUES (?, ?, 'unchecked', ?, NULL, ?, 0, 0, ?, 0, 'main', ?, NULL, ?, NULL, ?)`,
     ).run(branch.id, branch.text, today, parent.id, BRANCH_WIDTH, orderIndex, branch.id, parent.projectId)
 
     const task: Task = {
       id: branch.id,
       text: branch.text,
+      status: 'unchecked',
       done: false,
       dateCreated: today,
       dateCompleted: null,
@@ -114,7 +116,7 @@ export function listContinuations(dateCreated: string): Continuation[] {
 export function searchEarlierTasks(query: string): EarlierTask[] {
   const rows = getDatabase()
     .prepare(
-      `SELECT id, text, dateCreated, done
+      `SELECT id, text, dateCreated, status
        FROM tasks
        WHERE dateCreated < @today
          AND (@pattern IS NULL OR text LIKE @pattern ESCAPE '!')
@@ -128,6 +130,6 @@ export function searchEarlierTasks(query: string): EarlierTask[] {
     id: row.id,
     text: row.text,
     dateCreated: row.dateCreated,
-    done: row.done === 1,
+    done: isTaskStatus(row.status) && isCheckedStatus(row.status),
   }))
 }

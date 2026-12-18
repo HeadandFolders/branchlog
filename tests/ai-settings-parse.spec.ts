@@ -6,7 +6,7 @@ import {
   parseBaseUrl,
 } from '../src/shared/ai-settings'
 
-test('the defaults are off, localhost, first model, 30 per day, 2500 ms, 8000 chars, 5 minutes, thinking on, 8192 tokens, clarifying and no remark on requests', () => {
+test('the defaults are off, localhost, first model, 30 per day, 2500 ms, 8000 chars, 5 minutes, thinking on, context following the host at 8192 fallback, clarifying and no remark on requests', () => {
   expect(defaultAiSettings()).toEqual({
     enabled: false,
     baseUrl: 'http://localhost:1234/v1',
@@ -16,6 +16,7 @@ test('the defaults are off, localhost, first model, 30 per day, 2500 ms, 8000 ch
     answerMaxChars: 8000,
     chatTimeoutMs: 300000,
     thinkingMode: 'on',
+    contextMode: 'auto',
     modelContextTokens: 8192,
     requestClarify: true,
     remarkOnRequests: false,
@@ -80,15 +81,20 @@ test('the answer cap, the timeout, and the context length each keep their own bo
   expect(parseAiSettings({ ...settings, chatTimeoutMs: 600000 }).chatTimeoutMs).toBe(600000)
   expect(parseAiSettings({ ...settings, modelContextTokens: 2048 }).modelContextTokens).toBe(2048)
   expect(parseAiSettings({ ...settings, modelContextTokens: 131072 }).modelContextTokens).toBe(131072)
+  expect(parseAiSettings({ ...settings, modelContextTokens: 262144 }).modelContextTokens).toBe(262144)
   for (const value of [499, 40001, 0, 1.5, '8000']) {
     expect(() => parseAiSettings({ ...settings, answerMaxChars: value })).toThrow('Invalid AI settings')
   }
   for (const value of [9999, 600001, -1]) {
     expect(() => parseAiSettings({ ...settings, chatTimeoutMs: value })).toThrow('Invalid AI settings')
   }
-  for (const value of [2047, 131073, 0]) {
+  for (const value of [2047, 1048577, 0]) {
     expect(() => parseAiSettings({ ...settings, modelContextTokens: value })).toThrow('Invalid AI settings')
   }
+  for (const value of ['maybe', 1, null]) {
+    expect(() => parseAiSettings({ ...settings, contextMode: value })).toThrow('Invalid AI settings')
+  }
+  expect(parseAiSettings({ ...settings, contextMode: 'manual' }).contextMode).toBe('manual')
   expect(() => parseAiSettings({ ...settings, thinkingMode: 'maybe' })).toThrow('Invalid AI settings')
   expect(() => parseAiSettings({ ...settings, thinkingMode: true })).toThrow('Invalid AI settings')
   expect(parseAiSettings({ ...settings, thinkingMode: 'off' }).thinkingMode).toBe('off')
@@ -105,4 +111,5 @@ test('a row saved before these fields existed keeps its address, model, and swit
   expect(read.chatTimeoutMs).toBe(300000)
   expect(read.thinkingMode).toBe('on')
   expect(read.modelContextTokens).toBe(8192)
+  expect(read.contextMode).toBe('auto')
 })

@@ -542,8 +542,8 @@ test('a crowded page still settles quickly and typing stays responsive', async (
     const parent = randomUUID()
     const insert = db.prepare(
       `INSERT INTO tasks (
-         id, text, done, dateCreated, dateCompleted, parentId, x, y, width, height, side, orderIndex
-       ) VALUES (?, ?, 0, ?, NULL, ?, ?, ?, 240, 0, ?, ?)`,
+         id, text, status, dateCreated, dateCompleted, parentId, x, y, width, height, side, orderIndex
+       ) VALUES (?, ?, 'unchecked', ?, NULL, ?, ?, ?, 240, 0, ?, ?)`,
     )
     const seed = db.transaction(() => {
       insert.run(parent, 'Parent', today, null, 0, 0, 'main', 0)

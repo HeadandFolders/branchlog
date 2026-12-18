@@ -23,10 +23,49 @@
 .task-line:hover .task-actions,
 .task-line:focus-within .task-actions,
 .task-line[data-editing='true'] .task-actions,
+.branch-toolbar[data-editing='true'] .task-actions,
 .react-flow__node-branch:hover .task-actions,
 .react-flow__node-branch.selected .task-actions {
   opacity: 1;
   pointer-events: auto;
+}
+
+/* A branch card's row of controls leaves the text field and floats above the card, right edge to
+   right edge. It is the node's own child, so it rides the card through a drag, a resize, a pan and
+   a zoom, and it wears the same reveal as the selection frame and its corner handles. */
+.branch-toolbar {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  display: flex;
+  justify-content: flex-end;
+  /* The transparent strip below the row is what keeps the pointer on the card while it travels up
+     into it. A gap of dead canvas would drop the hover, and a hidden row takes no pointer, so the
+     row would vanish on the way to its own icon. It spans the card so the walk can leave from
+     anywhere along its top edge, and only the row itself is painted. */
+  padding-bottom: 8px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.react-flow__node-branch:hover .branch-toolbar,
+.react-flow__node-branch.selected .branch-toolbar,
+.branch-toolbar[data-editing='true'] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* The row keeps its own sizing, but the toolbar, not the card, places it. The chrome is on the row
+   so the toolbar's hit strip stays invisible. */
+.branch-toolbar .task-actions {
+  position: static;
+  height: auto;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 /* An inapplicable control keeps its slot so checking a task never re-wraps its text. */
@@ -70,12 +109,15 @@
   cursor: default;
 }
 
-/* Letting go is not destructive. Only a task already let go wears that color. */
-.task-line[data-state='dropped'] .task-action[data-action='undrop'] {
+/* Letting go is not destructive. Only a task already let go wears that color. The state mark stays
+   on the task line; a branch card's controls float above it, so that pair is read across. */
+.task-line[data-state='dropped'] .task-action[data-action='undrop'],
+.react-flow__node-branch:has(.task-line[data-state='dropped']) .task-action[data-action='undrop'] {
   color: var(--dropped);
 }
 
-.task-line[data-state='dropped'] .task-action[data-action='undrop']:hover {
+.task-line[data-state='dropped'] .task-action[data-action='undrop']:hover,
+.react-flow__node-branch:has(.task-line[data-state='dropped']) .task-action[data-action='undrop']:hover {
   color: var(--text);
 }
 

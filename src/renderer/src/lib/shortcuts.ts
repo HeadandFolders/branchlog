@@ -18,6 +18,7 @@ export const shortcutGroups: ShortcutGroup[] = [
       { label: 'Task below', keys: 'Enter' },
       { label: 'Line inside a task', keys: 'Shift+Enter' },
       { label: 'Branch from task', keys: 'Alt+Enter' },
+      { label: 'Pick a task state', keys: 'right-click the box' },
       { label: 'Up / down the list', keys: '↑  ↓' },
       { label: 'Let it go', keys: 'hover the row' },
       { label: 'Delete an empty task', keys: 'Backspace' },
@@ -28,6 +29,7 @@ export const shortcutGroups: ShortcutGroup[] = [
     title: 'panels',
     rows: [
       { label: 'AI margin (LM Studio)', keys: `${shortcutMod}+,` },
+      { label: 'Idea backlog', keys: `${shortcutMod}+I` },
       { label: 'Theme Lab', keys: `${shortcutMod}+Shift+T` },
       { label: 'Close a panel', keys: 'Esc' },
     ],

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { AiComment, AiReply } from '../src/shared/ai-comments'
 import type { Task } from '../src/shared/types'
+import { isCheckedStatus } from '../src/shared/task-status'
 import {
   buildCommentMessages,
   buildReplyMessages,
@@ -10,10 +11,10 @@ import {
 } from '../src/main/ai-prompts'
 
 function task(overrides: Partial<Task> = {}): Task {
-  return {
+  const merged: Task = {
     id: 't1',
     text: 'ship the quarterly report',
-    done: false,
+    status: 'unchecked',
     dateCreated: '2026-11-08',
     dateCompleted: null,
     parentId: null,
@@ -28,6 +29,8 @@ function task(overrides: Partial<Task> = {}): Task {
     droppedAt: null,
     ...overrides,
   }
+  // A fixture names one state and gets the projection from it, the same way a row off SQLite does.
+  return { ...merged, done: isCheckedStatus(merged.status) }
 }
 
 function comment(replies: AiReply[]): AiComment {
@@ -86,7 +89,7 @@ test('the day block numbers the main rows in page order and marks the current on
   const current = task({ id: 't3', text: '@r draft the vendor email' })
   const day = [
     task({ id: 't1', text: 'buy stamps' }),
-    task({ id: 't2', text: 'a finished one', done: true }),
+    task({ id: 't2', text: 'a finished one', status: 'checked' }),
     current,
     task({ id: 't4', text: 'a branch of another row', side: 'right', parentId: 't1' }),
     task({ id: 't5', text: 'a branch of the current row', side: 'right', parentId: 't3' }),

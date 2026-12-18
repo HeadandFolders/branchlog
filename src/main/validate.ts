@@ -3,10 +3,12 @@ import { parseAiSettings, parseBaseUrl, type AiSettings } from '@shared/ai-setti
 import { BRANCH_MIN_WIDTH } from '@shared/branch-size'
 import { DAY_NOTE_MAX_CHARS } from '@shared/day-note'
 import { TOPIC_COLOR_LABELS, TOPIC_NAME_MAX_CHARS } from '@shared/map-topics'
+import { isCheckedStatus, isTaskStatus } from '@shared/task-status'
 import { parseThemeDocument, type ThemeDocument } from '@shared/theme'
 import { parseCreatedAt, parseRemovedComments } from './ai-validate'
 import type {
   CarryLink,
+  CopyIdeaInput,
   CreateBranchInput,
   CreateContinuationInput,
   CreateTaskInput,
@@ -148,6 +150,22 @@ export function parseCreateContinuation(value: unknown): CreateContinuationInput
   }
 }
 
+export function parseCopyIdea(value: unknown): CopyIdeaInput {
+  const input = requireRecord(value)
+  const id = requireId(input.id)
+  const parentId = requireId(input.parentId)
+  if (id === parentId) throw new Error('Invalid task')
+  const afterId =
+    input.afterId === null || input.afterId === undefined ? null : requireId(input.afterId)
+  if (afterId !== null && afterId === id) throw new Error('Invalid task')
+  return {
+    id,
+    parentId,
+    text: input.text === undefined ? '' : requireText(input.text),
+    afterId,
+  }
+}
+
 export function parseEarlierQuery(value: unknown): string {
   if (value === undefined || value === null || value === '') return ''
   return requireText(value)
@@ -160,9 +178,9 @@ export function parseUpdateTask(value: unknown): UpdateTaskInput {
   if ('text' in input && input.text !== undefined) {
     result.text = requireText(input.text)
   }
-  if ('done' in input && input.done !== undefined) {
-    if (typeof input.done !== 'boolean') throw new Error('Invalid request')
-    result.done = input.done
+  if ('status' in input && input.status !== undefined) {
+    if (!isTaskStatus(input.status)) throw new Error('Invalid request')
+    result.status = input.status
   }
   if ('x' in input && input.x !== undefined) result.x = requireCoordinate(input.x)
   if ('y' in input && input.y !== undefined) result.y = requireCoordinate(input.y)
@@ -176,7 +194,7 @@ export function parseUpdateTask(value: unknown): UpdateTaskInput {
   }
   if (
     result.text === undefined &&
-    result.done === undefined &&
+    result.status === undefined &&
     result.x === undefined &&
     result.y === undefined &&
     result.width === undefined &&
@@ -244,11 +262,12 @@ function parseSnapshot(value: unknown, date: string): Task {
   if (input.parentId !== null && input.parentId !== undefined) parentId = requireId(input.parentId)
   if (parentId === id) throw new Error('Invalid task')
   if (input.side !== 'main' && input.side !== 'right') throw new Error('Invalid task')
-  if (typeof input.done !== 'boolean') throw new Error('Invalid request')
+  if (!isTaskStatus(input.status)) throw new Error('Invalid request')
   return {
     id,
     text: input.text === undefined ? '' : requireText(input.text),
-    done: input.done,
+    status: input.status,
+    done: isCheckedStatus(input.status),
     dateCreated,
     dateCompleted,
     parentId,
@@ -276,11 +295,12 @@ function parseRemovedTask(value: unknown): Task {
   if (input.parentId !== null && input.parentId !== undefined) parentId = requireId(input.parentId)
   if (parentId === id) throw new Error('Invalid task')
   if (input.side !== 'main' && input.side !== 'right') throw new Error('Invalid task')
-  if (typeof input.done !== 'boolean') throw new Error('Invalid request')
+  if (!isTaskStatus(input.status)) throw new Error('Invalid request')
   return {
     id,
     text: input.text === undefined ? '' : requireText(input.text),
-    done: input.done,
+    status: input.status,
+    done: isCheckedStatus(input.status),
     dateCreated,
     dateCompleted,
     parentId,
@@ -619,7 +639,9 @@ export {
   parseCommentRequest,
   parseCommentStatus,
   parseCommentProject,
+  parseHostInfoInput,
   parseKeptRangesInput,
+  parseLmsLoadInput,
   parseOrganizeInput,
   parseRemovedComments,
 } from './ai-validate'

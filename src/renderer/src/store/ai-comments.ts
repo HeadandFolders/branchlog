@@ -2,6 +2,11 @@ import { create } from 'zustand'
 import type { AiComment } from '@shared/ai-comments'
 import { pushCommentHistory, setCommentRemovalHandler, setCommentRestorer, setHistoryPrepare } from './history'
 
+interface PendingReply {
+  commentId: string
+  text: string
+}
+
 interface AiCommentsState {
   date: string
   comments: AiComment[]
@@ -10,7 +15,10 @@ interface AiCommentsState {
   marginShown: ReadonlySet<string>
   ready: boolean
   thinkingTaskId: string | null
-  replyingId: string | null
+  // The message that has left the input and not yet reached the database. It lives here and
+  // nowhere else: not in `comments`, so no undo, no `replace` and no reply write can persist
+  // a row the model never answered. It clears when the pair arrives, or if the answer fails.
+  pendingReply: PendingReply | null
   offline: boolean
   error: string | null
   adopt: (date: string, comments: AiComment[]) => void
@@ -92,7 +100,7 @@ export const useAiComments = create<AiCommentsState>((set, get) => ({
   marginShown: new Set<string>(),
   ready: false,
   thinkingTaskId: null,
-  replyingId: null,
+  pendingReply: null,
   offline: false,
   error: null,
 
@@ -105,7 +113,7 @@ export const useAiComments = create<AiCommentsState>((set, get) => ({
       marginShown: new Set(),
       ready: true,
       thinkingTaskId: null,
-      replyingId: null,
+      pendingReply: null,
       offline: false,
       error: null,
     })
@@ -223,9 +231,9 @@ export const useAiComments = create<AiCommentsState>((set, get) => ({
   },
 
   sendReply: async (id, text) => {
-    if (get().replyingId !== null || text.trim() === '') return false
+    if (get().pendingReply !== null || text.trim() === '') return false
     const date = get().date
-    set({ replyingId: id })
+    set({ pendingReply: { commentId: id, text } })
     try {
       flushKeptWrites()
       const result = await window.branchlog.ai.reply({ commentId: id, requestId: crypto.randomUUID(), text })
@@ -250,7 +258,7 @@ export const useAiComments = create<AiCommentsState>((set, get) => ({
       if (get().date === date) set({ offline: true })
       return false
     } finally {
-      if (get().replyingId === id) set({ replyingId: null })
+      if (get().pendingReply?.commentId === id) set({ pendingReply: null })
     }
   },
 

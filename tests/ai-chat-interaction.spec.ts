@@ -250,6 +250,84 @@ for (const mode of ['reply', 'null', 'error500'] as const) {
   })
 }
 
+test('sending lifts the message into the thread and empties the input before the answer lands', async () => {
+  const mock = await startMockLmStudio()
+  const { app, page, userData } = await launchApp()
+  try {
+    await prepareComment(page, mock.url)
+    mock.setChatMode('reply')
+    mock.holdChatResponses()
+    const comment = page.locator('[data-ai-comment]')
+    const input = page.getByRole('textbox', { name: 'Write back' })
+    await input.fill('Give one concrete detail.')
+    await page.getByRole('button', { name: 'Send reply' }).click()
+    await expect.poll(() => chatPosts(mock).length).toBe(2)
+
+    const lifted = comment.locator('[data-ai-pending-reply]')
+    await expect(lifted.locator('.ai-reply-role')).toHaveText('You')
+    await expect(lifted.locator('.ai-pending-reply-text')).toHaveText('Give one concrete detail.')
+    await expect(lifted).toBeVisible()
+    await expect(input).toHaveValue('')
+
+    // the dots pulse in the gap that now sits between the last sent text and the empty input
+    const dots = page.getByRole('status', { name: 'AI is replying' })
+    await expect(dots).toBeVisible()
+    await expect(dots.locator('span').first()).toHaveCSS('animation-name', 'ai-thinking-pulse')
+    const sent = await lifted.boundingBox()
+    const pulses = await dots.boundingBox()
+    const box = await input.boundingBox()
+    expect(sent).not.toBeNull()
+    expect(pulses).not.toBeNull()
+    expect(box).not.toBeNull()
+    expect(pulses!.y).toBeGreaterThanOrEqual(sent!.y + sent!.height)
+    expect(pulses!.y + pulses!.height).toBeLessThanOrEqual(box!.y + 1)
+
+    // lifted is screen state only: the row reaches the database together with the answer
+    expect(savedRanges(userData).replies).toEqual([])
+
+    mock.releaseChatResponses()
+    await expect(dots).toHaveCount(0)
+    await expect(lifted).toHaveCount(0)
+    await expect(comment.locator('.ai-reply')).toHaveCount(2)
+    await expect(comment.locator('.ai-reply-user [data-keep-text]')).toHaveText('Give one concrete detail.')
+    await expect(comment.locator('.ai-reply-ai [data-keep-text]')).toHaveText('A smaller first step still counts.')
+    await expect.poll(() => savedRanges(userData).replies).toEqual(['[]', '[]'])
+  } finally {
+    await closeApp(app, userData)
+    await mock.close()
+  }
+})
+
+for (const mode of ['null', 'error500'] as const) {
+  test(`a ${mode} answer takes the lifted text back down into the input`, async () => {
+    const mock = await startMockLmStudio()
+    const { app, page, userData } = await launchApp()
+    try {
+      await prepareComment(page, mock.url)
+      mock.setChatMode(mode)
+      mock.holdChatResponses()
+      const comment = page.locator('[data-ai-comment]')
+      const input = page.getByRole('textbox', { name: 'Write back' })
+      await input.fill('Give one concrete detail.')
+      await page.getByRole('button', { name: 'Send reply' }).click()
+      await expect.poll(() => chatPosts(mock).length).toBe(2)
+      const lifted = comment.locator('[data-ai-pending-reply]')
+      await expect(lifted.locator('.ai-pending-reply-text')).toHaveText('Give one concrete detail.')
+      await expect(input).toHaveValue('')
+      mock.releaseChatResponses()
+      await expect(page.getByRole('status', { name: 'AI is replying' })).toHaveCount(0)
+      await expect(lifted).toHaveCount(0)
+      await expect(comment.locator('[data-ai-replies]')).toHaveCount(0)
+      await expect(input).toHaveValue('Give one concrete detail.')
+      await expect(input).toBeEnabled()
+      expect(savedRanges(userData).replies).toEqual([])
+    } finally {
+      await closeApp(app, userData)
+      await mock.close()
+    }
+  })
+}
+
 test('long reply threads grow to show every message without an inner scrollbar', async () => {
   const mock = await startMockLmStudio()
   const { app, page, userData } = await launchApp()

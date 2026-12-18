@@ -10,6 +10,7 @@ import { SAVE_FILE_NAME, SAVE_FILE_TOOL } from '@shared/ai-tools'
 import type { Task } from '@shared/types'
 import { refsForTask, withBriefContext } from './ai-brief-context'
 import { ancestorsOf } from './ai-context'
+import { contextTokensFor } from './ai-context-window'
 import { finishAiFlight, isCurrentAiFlight, startAiFlight } from './ai-flight'
 import { classifyProse, parseAnswerJson, truncateToCharBudget } from './ai-parse'
 import { ANSWER_SCHEMA, buildAnswerMessages, buildRequestAnswerMessages } from './ai-prompts'
@@ -86,13 +87,14 @@ export async function askAi(input: AskAiInput): Promise<AiCommentResult> {
     const dayTasks = listTasksByDate(task.dateCreated)
     const refs = refsForTask(task)
     const project = projectForComment(task)
+    const contextTokens = await contextTokensFor(settings)
     const messages = withBriefContext({
       messages: input.request
         ? buildRequestAnswerMessages(task, ancestors, dayTasks, settings.requestClarify)
         : buildAnswerMessages(task, ancestors, dayTasks, settings.requestClarify),
       briefIds: briefIdsForProject(refs.briefIds, project.projectId),
       dayNote: refs.dayNote,
-      modelContextTokens: settings.modelContextTokens,
+      modelContextTokens: contextTokens,
       answerMaxChars: settings.answerMaxChars,
     })
     const reply = await requestChat(
@@ -103,7 +105,7 @@ export async function askAi(input: AskAiInput): Promise<AiCommentResult> {
             messages,
             tools: [SAVE_FILE_TOOL],
             answerMaxChars: settings.answerMaxChars,
-            modelContextTokens: settings.modelContextTokens,
+            modelContextTokens: contextTokens,
             thinkingMode: settings.thinkingMode,
             timeoutMs: settings.chatTimeoutMs,
             signal: flight.controller.signal,

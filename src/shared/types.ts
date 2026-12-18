@@ -14,7 +14,10 @@ import type {
 } from './ai-comments'
 import { isAiComment, isAiCommentList } from './ai-comments'
 import type { AiSettings } from './ai-settings'
+import type { LmHostInfo, LmInstanceRead, LmLoadEstimate, LmLoadResult, LmLoadRequest } from './lm-host'
 import type { DayNote } from './day-note'
+import type { TaskStatus } from './task-status'
+import { isCheckedStatus, isTaskStatus } from './task-status'
 import type { ThemeDocument } from './theme'
 
 export type TaskSide = 'main' | 'right'
@@ -22,6 +25,8 @@ export type TaskSide = 'main' | 'right'
 export interface Task {
   id: string
   text: string
+  status: TaskStatus
+  // Derived from `status`, never stored beside it: 'checked' is the only status that is work done.
   done: boolean
   dateCreated: string
   dateCompleted: string | null
@@ -76,10 +81,27 @@ export interface EarlierTask {
   done: boolean
 }
 
+// One parked idea in the backlog. It is an ordinary task row in the 'idea' state, so the backlog
+// needs no table of its own; the note is that day's context, not a copy of it.
+export interface IdeaEntry {
+  id: string
+  text: string
+  dateCreated: string
+  projectId: string | null
+  contextNote: string
+}
+
+export interface CopyIdeaInput {
+  id: string
+  parentId: string
+  text: string
+  afterId: string | null
+}
+
 export interface UpdateTaskInput {
   id: string
   text?: string
-  done?: boolean
+  status?: TaskStatus
   x?: number
   y?: number
   width?: number
@@ -366,6 +388,8 @@ export interface BranchlogApi {
     createContinuationSync: (input: CreateContinuationInput) => ContinuationWriteResult
     continuations: (date: string) => Promise<Continuation[]>
     searchEarlier: (query: string) => Promise<EarlierTask[]>
+    ideas: () => Promise<IdeaEntry[]>
+    copyIdeaSync: (input: CopyIdeaInput) => ContinuationWriteResult
     update: (input: UpdateTaskInput) => Promise<Task>
     updateSync: (input: UpdateTaskInput) => WriteResult
     setDropped: (input: TaskDropInput) => Promise<Task>
@@ -419,6 +443,10 @@ export interface BranchlogApi {
     settings: () => AiSettings
     setSettings: (settings: AiSettings) => ThemeWriteResult
     testConnection: (baseUrl: string) => Promise<AiConnectionResult>
+    hostInfo: (input: { baseUrl: string; force?: boolean }) => Promise<LmHostInfo>
+    instances: () => Promise<LmInstanceRead>
+    estimateLoad: (input: LmLoadRequest) => Promise<LmLoadEstimate>
+    applyLoad: (input: LmLoadRequest) => Promise<LmLoadResult>
     requestComment: (input: CommentRequest) => Promise<AiCommentResult>
     ask: (input: AskAiInput) => Promise<AiCommentResult>
     organize: (input: OrganizeInput) => Promise<OrganizeResult>
@@ -464,7 +492,9 @@ export function isTask(value: unknown): value is Task {
   return (
     typeof value.id === 'string' &&
     typeof value.text === 'string' &&
+    isTaskStatus(value.status) &&
     typeof value.done === 'boolean' &&
+    value.done === isCheckedStatus(value.status) &&
     typeof value.dateCreated === 'string' &&
     (value.dateCompleted === null || typeof value.dateCompleted === 'string') &&
     (value.parentId === null || typeof value.parentId === 'string') &&
@@ -525,6 +555,21 @@ export function isEarlierTaskList(value: unknown): value is EarlierTask[] {
 
 export function isTaskList(value: unknown): value is Task[] {
   return Array.isArray(value) && value.every(isTask)
+}
+
+export function isIdeaEntry(value: unknown): value is IdeaEntry {
+  if (!isRecord(value)) return false
+  return (
+    typeof value.id === 'string' &&
+    typeof value.text === 'string' &&
+    typeof value.dateCreated === 'string' &&
+    (value.projectId === null || typeof value.projectId === 'string') &&
+    typeof value.contextNote === 'string'
+  )
+}
+
+export function isIdeaList(value: unknown): value is IdeaEntry[] {
+  return Array.isArray(value) && value.every(isIdeaEntry)
 }
 
 export function isCarryLink(value: unknown): value is CarryLink {

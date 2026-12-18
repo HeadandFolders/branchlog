@@ -793,7 +793,8 @@ test('nodes show the derived chain states: the final state collapsed, finished-l
 
     // Letting one earlier copy go is read backward without rewriting that copy. It has to happen
     // while the copy is still open: a closed chain offers no let-go control on its earlier days.
-    // A resume only re-runs the carry, so the jump is followed by the day controls it rolled past.
+    // A resume only re-runs the carry, and a clock that moves back outruns no view, so the day
+    // still has to be walked to the new today by hand.
     await jumpTo(app, page, day2iso)
     await page.getByRole('button', { name: 'Previous day' }).click()
     await page.getByRole('button', { name: 'Previous day' }).click()
@@ -804,8 +805,6 @@ test('nodes show the derived chain states: the final state collapsed, finished-l
 
     // Finishing the latest copy closes the chain, and the collapsed node shows that final state.
     await jumpTo(app, page, day4iso)
-    await page.getByRole('button', { name: 'Next day' }).click()
-    await page.getByRole('button', { name: 'Next day' }).click()
     await expect(heading(page)).toHaveText('Today')
     await taskRow(page, 'Milk').getByRole('checkbox', { name: 'Mark task done' }).click()
     await expect.poll(() => savedChainColumn(userData, 'dateCompleted')).toEqual([null, null, day4Key])

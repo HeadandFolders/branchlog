@@ -72,11 +72,11 @@ test.describe('undo and redo', () => {
     await expect(page.locator('.react-flow__node-branch')).toHaveCount(0)
 
     await page.getByRole('checkbox', { name: 'Mark task done' }).click()
-    await expect(page.getByRole('checkbox', { name: 'Mark task not done' })).toBeVisible()
+    await expect(page.getByRole('checkbox', { name: 'Park this as an idea' })).toBeVisible()
     await page.keyboard.press(`${modifier}+Z`)
     await expect(page.getByRole('checkbox', { name: 'Mark task done' })).toBeVisible()
     await page.keyboard.press(`${modifier}+Y`)
-    await expect(page.getByRole('checkbox', { name: 'Mark task not done' })).toBeVisible()
+    await expect(page.getByRole('checkbox', { name: 'Park this as an idea' })).toBeVisible()
   })
 
   test('undo puts a moved branch back', async () => {

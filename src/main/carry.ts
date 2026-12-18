@@ -42,6 +42,7 @@ LEFT JOIN paused AS p ON p.chainId = t.chainId
 WHERE t.dateCreated < @today
   AND COALESCE(MAX(l.dateCreated, p.dateKey), l.dateCreated) >= @start
   AND t.dateCompleted IS NULL
+  AND t.status <> 'idea'
   AND t.droppedAt IS NULL
   AND TRIM(t.text) <> ''
   AND NOT EXISTS (
@@ -90,7 +91,7 @@ export function countCarryInput(db: Database.Database): number {
     .prepare(
       `SELECT COUNT(*) AS n FROM tasks
        WHERE dateCreated < ? AND dateCreated >= ?
-         AND dateCompleted IS NULL AND droppedAt IS NULL
+         AND dateCompleted IS NULL AND status <> 'idea' AND droppedAt IS NULL
          AND TRIM(text) <> ''`,
     )
     .get(today, start) as { n: number }
@@ -149,10 +150,10 @@ function copyUnfinished(db: Database.Database, today: string): Task[] {
 
   const insert = db.prepare(
     `INSERT INTO tasks (
-       id, text, done, dateCreated, dateCompleted, parentId, x, y, width, height, side, orderIndex,
+       id, text, status, dateCreated, dateCompleted, parentId, x, y, width, height, side, orderIndex,
        carriedFromId, chainId, droppedAt, projectId, projectHoldDismissed
      ) VALUES (
-       @id, @text, 0, @dateCreated, NULL, @parentId, @x, @y, @width, @height, @side, @orderIndex,
+       @id, @text, 'unchecked', @dateCreated, NULL, @parentId, @x, @y, @width, @height, @side, @orderIndex,
        @carriedFromId, @chainId, NULL, @projectId, @dismissed
      )`,
   )
@@ -192,6 +193,7 @@ function carriedTask(
   return {
     id,
     text: row.text,
+    status: 'unchecked',
     done: false,
     dateCreated: today,
     dateCompleted: null,

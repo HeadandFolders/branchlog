@@ -14,11 +14,11 @@ interface TaskActionsProps {
 
 const TASK_ACTION_SLOT = 24
 
-// The width the first line gives up to the row. Slots keep it whether or not a
-// control applies, so checking a task done never re-wraps the text beside it.
+// The width the first line gives up to the row. A main-list row keeps its slot whether or not a
+// control applies, so checking a task done never re-wraps the text beside it. A branch card gives
+// up nothing: its controls live in the toolbar above the card, so its text owns the full width.
 export function useTaskActionSpace(branch: boolean): number {
-  const aiEnabled = useAiSettings((state) => state.settings.enabled)
-  return TASK_ACTION_SLOT * (1 + (branch ? 1 : 0) + (branch && aiEnabled ? 1 : 0))
+  return branch ? 0 : TASK_ACTION_SLOT
 }
 
 export function TaskActions({ taskId, branch, canLetGo, dropped }: TaskActionsProps) {

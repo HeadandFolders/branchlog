@@ -43,6 +43,39 @@ const TASKS_PROJECT_INDEX = `
 CREATE INDEX IF NOT EXISTS idx_tasks_project ON tasks(projectId);
 `
 
+// Same reason as the project index: SCHEMA cannot declare it, because on an old notebook the tasks
+// table still holds `done` when SCHEMA runs. It is applied after convertDoneToStatus, on every boot,
+// so a rebuild that dropped the table and its indexes gets it back.
+const TASKS_STATUS_INDEX = `
+CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status, dateCreated, orderIndex);
+`
+
+// The checkbox's third state moved the stored fact from a 0/1 `done` column to a named `status`, so
+// one rebuild carries every surviving column across and derives the status from the old flag.
+// A foreign key cannot be added by ALTER, hence the rebuild rather than an ALTER.
+const TASKS_STATUS_NEXT = `
+CREATE TABLE tasks_status_next (
+  id TEXT PRIMARY KEY,
+  text TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'unchecked'
+    CHECK (status IN ('unchecked', 'checked', 'idea')),
+  dateCreated TEXT NOT NULL,
+  dateCompleted TEXT,
+  parentId TEXT REFERENCES tasks_status_next(id) ON DELETE CASCADE,
+  x REAL NOT NULL DEFAULT 0,
+  y REAL NOT NULL DEFAULT 0,
+  width REAL NOT NULL DEFAULT ${BRANCH_WIDTH},
+  height REAL NOT NULL DEFAULT 0,
+  side TEXT NOT NULL DEFAULT 'main' CHECK (side IN ('main', 'right')),
+  orderIndex INTEGER NOT NULL DEFAULT 0,
+  carriedFromId TEXT,
+  chainId TEXT NOT NULL DEFAULT '',
+  droppedAt TEXT,
+  projectId TEXT,
+  projectHoldDismissed INTEGER NOT NULL DEFAULT 0
+);
+`
+
 // A migrated column cannot gain a foreign key through ALTER, so the delete that would have cascaded
 // is done here instead. Fresh databases declare the constraint and never install this.
 const CLEAR_PROJECT_ON_BRIEF_DELETE = `
@@ -153,6 +186,43 @@ function ensureCommentProjectColumns(db: Database.Database): void {
   }
 }
 
+function convertDoneToStatus(db: Database.Database): void {
+  const columns = taskColumns(db)
+  if (columns.has('status')) return
+  if (!columns.has('done')) throw new Error('Missing task status column')
+  db.pragma('foreign_keys = OFF')
+  const rebuild = db.transaction(() => {
+    db.exec('DROP TABLE IF EXISTS tasks_status_next')
+    db.exec(TASKS_STATUS_NEXT)
+    db.exec(
+      `INSERT INTO tasks_status_next (
+         id, text, status, dateCreated, dateCompleted, parentId, x, y, width, height, side, orderIndex,
+         carriedFromId, chainId, droppedAt, projectId, projectHoldDismissed
+       )
+       SELECT id, text, CASE WHEN done = 1 THEN 'checked' ELSE 'unchecked' END,
+         dateCreated, dateCompleted, parentId, x, y, width, height, side, orderIndex,
+         carriedFromId, chainId, droppedAt, projectId, projectHoldDismissed
+       FROM tasks`,
+    )
+    // SQLite refuses to drop a table another table's trigger body names, and ensureProjectColumn
+    // installs that trigger for a projectId added by ALTER. It comes back after the rename, because
+    // tasks_status_next declares projectId without a foreign key too.
+    db.exec('DROP TRIGGER IF EXISTS tasks_clear_project_on_brief_delete')
+    db.exec('DROP TABLE tasks')
+    db.exec('ALTER TABLE tasks_status_next RENAME TO tasks')
+    // The indexes and the chain trigger belonged to the dropped table, so they are rebuilt here.
+    db.exec(TASKS_INDEXES)
+    db.exec(TASKS_PROJECT_INDEX)
+    db.exec(CLEAR_PROJECT_ON_BRIEF_DELETE)
+    db.exec(FILL_CHAIN)
+  })
+  try {
+    rebuild()
+  } finally {
+    db.pragma('foreign_keys = ON')
+  }
+}
+
 function cleanupOrphans(db: Database.Database): boolean {
   const done = db.prepare(`SELECT value FROM settings WHERE key = 'orphanCleanup'`).get() as
     | { value: string }
@@ -200,6 +270,12 @@ export function migrateTasks(db: Database.Database): void {
   const commentProjectStart = performance.now()
   ensureCommentProjectColumns(db)
   tempMark('migrate-comment-project', { ms: tempMs(commentProjectStart) })
+  const statusStart = performance.now()
+  convertDoneToStatus(db)
+  tempMark('migrate-status', { ms: tempMs(statusStart) })
+  const statusIndexStart = performance.now()
+  db.exec(TASKS_STATUS_INDEX)
+  tempMark('migrate-status-index', { ms: tempMs(statusIndexStart) })
   const orphanStart = performance.now()
   const skipped = cleanupOrphans(db)
   tempMark('migrate-orphan', { ms: tempMs(orphanStart), skipped })

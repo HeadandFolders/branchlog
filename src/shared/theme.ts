@@ -23,6 +23,7 @@ export const THEME_TOKENS = [
   'carried-strong',
   'finished-later',
   'dropped',
+  'idea',
 ] as const
 
 export type ThemeToken = (typeof THEME_TOKENS)[number]
@@ -50,7 +51,7 @@ export const THEME_GROUPS: { label: string; tokens: ThemeToken[] }[] = [
   { label: 'Lines', tokens: ['line', 'edge', 'edge-hover', 'check-border', 'selection', 'focus-ring'] },
   { label: 'AI', tokens: ['ai', 'ai-soft', 'ai-line', 'edge-ai', 'active-1'] },
   { label: 'Accent', tokens: ['accent-dot', 'accent-dot-rest'] },
-  { label: 'Task states', tokens: ['carried', 'carried-strong', 'finished-later', 'dropped'] },
+  { label: 'Task states', tokens: ['carried', 'carried-strong', 'finished-later', 'dropped', 'idea'] },
 ]
 
 export const CONTRAST_PAIRS: { id: string; label: string; fg: ThemeToken; bg: ThemeToken }[] = [
@@ -63,6 +64,7 @@ export const CONTRAST_PAIRS: { id: string; label: string; fg: ThemeToken; bg: Th
   { id: 'carried-bg', label: 'Carried marker on background', fg: 'carried-strong', bg: 'bg' },
   { id: 'finished-bg', label: 'Finished later on background', fg: 'finished-later', bg: 'bg' },
   { id: 'dropped-bg', label: 'Dropped text on background', fg: 'dropped', bg: 'bg' },
+  { id: 'idea-bg', label: 'Idea mark on background', fg: 'idea', bg: 'bg' },
 ]
 
 const HEX = /^#[0-9a-f]{6}$/
@@ -92,6 +94,7 @@ export const DEFAULT_LIGHT: Palette = {
   'carried-strong': '#46607a',
   'finished-later': '#856638',
   dropped: '#91606b',
+  idea: '#7a4f83',
 }
 
 export const DEFAULT_DARK: Palette = {
@@ -119,6 +122,7 @@ export const DEFAULT_DARK: Palette = {
   'carried-strong': '#a2b6c9',
   'finished-later': '#c9a574',
   dropped: '#c98f9b',
+  idea: '#c39ccb',
 }
 
 const DEFAULTS: Record<ThemeMode, Palette> = { light: DEFAULT_LIGHT, dark: DEFAULT_DARK }

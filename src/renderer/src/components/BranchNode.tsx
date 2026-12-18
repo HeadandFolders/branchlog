@@ -6,6 +6,7 @@ import { useNotebook } from '../store/notebook'
 import { tempCountRender } from '../temp-first-paint'
 import { TaskBullet } from './TaskBullet'
 import { BranchAi } from './BranchAi'
+import { BranchToolbar } from './BranchToolbar'
 
 export const BranchNode = memo(function BranchNode({ id, selected }: NodeProps) {
   tempCountRender('BranchNode')
@@ -78,6 +79,7 @@ export const BranchNode = memo(function BranchNode({ id, selected }: NodeProps) 
         className="branch-handle branch-handle-in"
       />
       <TaskBullet task={task} />
+      <BranchToolbar task={task} />
       <BranchAi taskId={id} />
       <Handle
         id="out"

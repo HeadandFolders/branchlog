@@ -137,6 +137,13 @@
   min-width: 0;
 }
 
+/* The message that has left the input but not yet come back from the model. It sits in the
+   thread exactly where the real row will land, so the list never jumps under the dots. */
+.ai-reply .ai-pending-reply-text {
+  flex: 1;
+  min-width: 0;
+}
+
 .ai-reply-ai {
   color: var(--ai);
 }

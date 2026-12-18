@@ -30,7 +30,7 @@ test('deleting a finished parent protects carried subtrees through undo and redo
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   )
   insert.run(parent, '', '2026-11-01', null, 'main', parent, null, 0)
-  db.prepare("UPDATE tasks SET done = 1, dateCompleted = '2026-11-01' WHERE id = ?").run(parent)
+  db.prepare("UPDATE tasks SET status = 'checked', dateCompleted = '2026-11-01' WHERE id = ?").run(parent)
   insert.run(branch, 'Original branch', '2026-11-01', parent, 'right', branch, null, 0)
   insert.run(copy2, 'Carried branch', '2026-11-02', parent, 'main', branch, branch, 0)
   insert.run(copy3, 'Carried branch', '2026-11-03', parent, 'main', branch, copy2, 0)
@@ -41,10 +41,10 @@ test('deleting a finished parent protects carried subtrees through undo and redo
   db.close()
   const opened = await launchApp(userData, { env: { BRANCHLOG_NOW: '2026-11-01T12:00:00' } })
   const { app, page } = opened
-  const snapshot = (): (Omit<Task, 'done'> & { done: number })[] => {
+  const snapshot = (): Task[] => {
     const read = new Database(file, { readonly: true })
     try {
-      return read.prepare('SELECT * FROM tasks ORDER BY id').all() as (Omit<Task, 'done'> & { done: number })[]
+      return read.prepare('SELECT * FROM tasks ORDER BY id').all() as Task[]
     } finally {
       read.close()
     }
@@ -67,8 +67,7 @@ test('deleting a finished parent protects carried subtrees through undo and redo
     ]))
     expect(await continuationIds('2026-11-02')).toEqual([])
     const removed: RemovedTasks = {
-      tasks: before.filter((task) => [parent, branch, ordinary].includes(task.id))
-        .map((task) => ({ ...task, done: task.done === 1 })),
+      tasks: before.filter((task) => [parent, branch, ordinary].includes(task.id)),
       mapPositions: [],
       carryLinks: [{ id: copy2, carriedFromId: branch }],
       parentLinks: [{ id: copy2, parentId: parent }, { id: copy3, parentId: parent }],

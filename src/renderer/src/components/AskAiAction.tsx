@@ -5,7 +5,7 @@ import { useAskAi } from '../store/ask-ai'
 import { TASK_ACTION_ICON, TaskActionButton } from './TaskActionButton'
 
 export const AskAiAction = memo(function AskAiAction({ taskId }: { taskId: string }) {
-  const replyBusy = useAiComments((state) => state.replyingId !== null)
+  const replyBusy = useAiComments((state) => state.pendingReply !== null)
   const thinking = useAskAi((state) => state.taskId === taskId)
   const ask = useAskAi((state) => state.ask)
   const cancel = useAskAi((state) => state.cancel)

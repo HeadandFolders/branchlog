@@ -39,8 +39,8 @@ function comment(taskId: string, index: number, side: 'left' | 'right' = 'left')
 function seedTasks(db: Database.Database, count: number): string[] {
   const ids: string[] = []
   const insert = db.prepare(
-    `INSERT INTO tasks (id, text, done, dateCreated, dateCompleted, parentId, side, x, y, width, height, orderIndex, chainId)
-     VALUES (?, ?, 0, ?, NULL, NULL, 'main', 0, ?, 0, 0, ?, ?)`,
+    `INSERT INTO tasks (id, text, status, dateCreated, dateCompleted, parentId, side, x, y, width, height, orderIndex, chainId)
+     VALUES (?, ?, 'unchecked', ?, NULL, NULL, 'main', 0, ?, 0, 0, ?, ?)`,
   )
   db.transaction(() => {
     for (let index = 0; index < count; index += 1) {

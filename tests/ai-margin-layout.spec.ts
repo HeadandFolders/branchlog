@@ -38,8 +38,8 @@ interface Seeded {
 function insertTask(db: Database.Database, text: string, order: number): string {
   const id = randomUUID()
   db.prepare(
-    `INSERT INTO tasks (id, text, done, dateCreated, dateCompleted, parentId, side, x, y, width, height, orderIndex, chainId)
-     VALUES (?, ?, 0, ?, NULL, NULL, 'main', 0, ?, 0, 0, ?, ?)`,
+    `INSERT INTO tasks (id, text, status, dateCreated, dateCompleted, parentId, side, x, y, width, height, orderIndex, chainId)
+     VALUES (?, ?, 'unchecked', ?, NULL, NULL, 'main', 0, ?, 0, 0, ?, ?)`,
   ).run(id, text, DAY, order * 40, order, id)
   return id
 }

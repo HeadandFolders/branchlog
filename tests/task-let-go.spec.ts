@@ -152,7 +152,6 @@ test('letting go is reachable by hover and keyboard, is one undo step, and stops
     await expect(row).toHaveAttribute('data-state', 'dropped')
 
     await jumpTo(app, page, day2)
-    await page.getByRole('button', { name: 'Next day' }).click()
     await expect(heading(page)).toHaveText('Today')
     await expect(taskRow(page, 'let this go')).toHaveCount(0)
     await expect.poll(() => saved(userData).filter((row2) => row2.dateCreated === '2026-11-02')).toEqual([])
@@ -171,7 +170,6 @@ test('carrying off stops the next day and turning it back on brings the copy for
     await setSetting(page, /Carry unfinished tasks to the next day/, false)
 
     await jumpTo(app, page, day2)
-    await page.getByRole('button', { name: 'Next day' }).click()
     await expect(heading(page)).toHaveText('Today')
     await expect(taskRow(page, 'stay put')).toHaveCount(0)
     expect(saved(userData).filter((row) => row.dateCreated === '2026-11-02')).toEqual([])

@@ -85,3 +85,105 @@
 .ai-settings-test:disabled {
   color: var(--text-faint);
 }
+
+.ai-host {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.ai-host-title {
+  margin: 0;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ai-host-line {
+  margin: 0;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.ai-host-mode {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ai-host-mode label {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.ai-host-tokens {
+  width: 110px;
+}
+
+.ai-host-refresh {
+  align-self: flex-start;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 12px;
+}
+
+.ai-host-refresh:disabled {
+  color: var(--text-faint);
+}
+
+/* The reload block sits under the reads it describes, and its two fields share one row. */
+.ai-host-load {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.ai-host-load-title {
+  margin: 0;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ai-host-load-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ai-host-load-fields label {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-size: 13px;
+}
+
+/* Nothing is reloaded until the estimate has been shown, so the two buttons read the same. */
+.ai-host-estimate,
+.ai-host-apply,
+.ai-host-cancel {
+  align-self: flex-start;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 12px;
+}
+
+.ai-host-estimate:disabled,
+.ai-host-apply:disabled {
+  color: var(--text-faint);
+}
+
+.ai-host-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}

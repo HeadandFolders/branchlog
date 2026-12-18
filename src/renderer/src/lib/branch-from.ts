@@ -23,6 +23,16 @@ export function branchShortcutLabel(): string {
   return /Mac/i.test(navigator.userAgent) ? 'Branch (Option+Enter)' : 'Branch (Alt+Enter)'
 }
 
+function isBranchEnter(event: KeyboardEvent): boolean {
+  return event.key === 'Enter' && event.altKey && !event.shiftKey && !event.ctrlKey && !event.metaKey
+}
+
+function isBranchKey(event: KeyboardEvent): boolean {
+  if (!event.ctrlKey && !event.metaKey) return false
+  if (event.altKey || event.shiftKey) return false
+  return event.key.toLowerCase() === 'b' || event.code === 'KeyB'
+}
+
 export function branchFromTask(taskId: string, branchText = ''): string | null {
   const tasks = useNotebook.getState().tasks
   const task = tasks.find((item) => item.id === taskId)
@@ -67,9 +77,10 @@ export function installBranchShortcut(): () => void {
     if (event.isComposing || event.key === 'Process') return
     handlingShortcut = false
     if (event.repeat) return
-    if (event.key !== 'Enter' || !event.altKey || event.shiftKey || event.ctrlKey || event.metaKey) return
+    if (!isBranchEnter(event) && !isBranchKey(event)) return
     if (!shortcutTaskId()) return
-    handlingShortcut = true
+    // Alt+Enter can still reach the field as an insertLineBreak; Ctrl+B never does.
+    handlingShortcut = isBranchEnter(event)
     event.preventDefault()
     event.stopPropagation()
     branchFromShortcut()

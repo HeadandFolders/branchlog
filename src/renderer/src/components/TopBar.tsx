@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Menu } from 'lucide-react'
+import { Apple, Menu } from 'lucide-react'
 import { shortcutMod } from '../lib/shortcuts'
 import { tidyLayout } from '../lib/layout-motion'
 import { toggleThemeLab } from '../lib/theme-engine'
 import { framePageNow } from '../lib/viewport'
 import { ShortcutsHint } from './ShortcutsHint'
+import { useIdeas } from '../store/ideas'
 import { useNotebook } from '../store/notebook'
 import { usePreferences } from '../store/preferences'
 import { useView } from '../store/view'
@@ -26,6 +27,8 @@ export function TopBar() {
   const setHighlightCarried = usePreferences((state) => state.setHighlightCarried)
   const showCalendar = useView((state) => state.showCalendar)
   const showMap = useView((state) => state.showMap)
+  const ideasOpen = useIdeas((state) => state.open)
+  const toggleIdeas = useIdeas((state) => state.toggle)
 
   useEffect(() => {
     if (!open) return
@@ -181,6 +184,17 @@ export function TopBar() {
       >
         <span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--accent-dot)]" />
         branchlog.
+      </button>
+      <button
+        type="button"
+        className="flex size-6 items-center justify-center text-[var(--text-muted)] transition-colors duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:text-[var(--idea)]"
+        aria-label="Idea backlog"
+        aria-pressed={ideasOpen}
+        title={`Idea backlog (${shortcutMod}+I)`}
+        data-ideas-open={ideasOpen ? 'true' : 'false'}
+        onClick={toggleIdeas}
+      >
+        <Apple size={16} strokeWidth={1.5} />
       </button>
       <ShortcutsHint />
     </header>

@@ -9,7 +9,7 @@ const day2 = '2026-11-02T12:00:00'
 interface SavedTask {
   id: string
   text: string
-  done: number
+  status: string
   dateCreated: string
   dateCompleted: string | null
   carriedFromId: string | null
@@ -22,7 +22,7 @@ function saved(userData: string): SavedTask[] {
   db.pragma('busy_timeout = 3000')
   const rows = db
     .prepare(
-      `SELECT id, text, done, dateCreated, dateCompleted, carriedFromId, chainId, droppedAt
+      `SELECT id, text, status, dateCreated, dateCompleted, carriedFromId, chainId, droppedAt
        FROM tasks ORDER BY dateCreated, rowid`,
     )
     .all() as SavedTask[]
@@ -63,7 +63,7 @@ test('an earlier copy is checked read-only navigation, and undo follows the live
     await writeTask(page, 'follow through')
     await expect.poll(() => saved(userData).map((row) => row.text)).toEqual(['follow through'])
     await jumpTo(app, page, day2)
-    await page.getByRole('button', { name: 'Next day' }).click()
+    await expect(dateField(page)).toHaveValue('2026-11-02')
     const liveRow = taskRow(page, 'follow through')
     await expect(liveRow).toHaveAttribute('data-state', 'open')
     await liveRow.getByRole('checkbox', { name: 'Mark task done' }).click()
@@ -94,14 +94,18 @@ test('an earlier copy is checked read-only navigation, and undo follows the live
 
     await page.getByRole('button', { name: 'Next day' }).click()
     const editedRow = taskRow(page, 'follow through edited')
-    await editedRow.getByRole('checkbox', { name: 'Mark task not done' }).click()
+    // The box cycles, so leaving the checked state passes through the idea park before it is open again.
+    await editedRow.getByRole('checkbox', { name: 'Park this as an idea' }).click()
+    await editedRow.getByRole('checkbox', { name: 'Take this off the idea state' }).click()
     await expect(editedRow).toHaveAttribute('data-state', 'open')
     await expect.poll(() => saved(userData)[1]?.dateCompleted).toBeNull()
 
     await page.getByRole('heading', { level: 1 }).click()
     await page.keyboard.press(`${modifier}+Z`)
+    await page.keyboard.press(`${modifier}+Z`)
     await expect(editedRow).toHaveAttribute('data-state', 'done')
     await expect.poll(() => saved(userData)[1]?.dateCompleted).toBe('2026-11-02')
+    await page.keyboard.press(`${modifier}+Shift+Z`)
     await page.keyboard.press(`${modifier}+Shift+Z`)
     await expect(editedRow).toHaveAttribute('data-state', 'open')
     await expect.poll(() => saved(userData)[1]?.dateCompleted).toBeNull()
@@ -120,7 +124,7 @@ test('the calendar lights the actual completion day, not the carried origin day'
     await writeTask(page, 'calendar chain')
     await expect.poll(() => saved(userData).map((row) => row.text)).toEqual(['calendar chain'])
     await jumpTo(app, page, day2)
-    await page.getByRole('button', { name: 'Next day' }).click()
+    await expect(dateField(page)).toHaveValue('2026-11-02')
     await taskRow(page, 'calendar chain').getByRole('checkbox', { name: 'Mark task done' }).click()
     await expect.poll(() => saved(userData).map((row) => row.dateCompleted)).toEqual([null, '2026-11-02'])
 

@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { addDays, localDateKey } from '@shared/dates'
+import { isCheckedStatus, nextTaskStatus, type TaskStatus } from '@shared/task-status'
 import { tempMark, tempMs } from '@shared/temp-timing'
 import type { Continuation, MenuAction, Task, TaskChainState } from '@shared/types'
 import { useAiComments } from './ai-comments'
@@ -39,12 +40,14 @@ interface NotebookState {
   createTask: (afterId: string | null, text: string, caretAtStart?: boolean) => string | null
   createBranch: (parentId: string, x: number, y: number, text?: string, caretAtStart?: boolean) => string | null
   createFromFocused: () => void
+  copyIdea: (ideaId: string, text: string, afterId: string | null) => string | null
   updateText: (id: string, text: string) => void
   updatePosition: (id: string, x: number, y: number) => void
   updateSize: (id: string, x: number, y: number, width: number, height: number) => void
   flushText: (id: string) => Promise<void>
   flushPendingSync: () => void
-  toggleDone: (id: string) => Promise<void>
+  setStatus: (id: string, status: TaskStatus) => Promise<void>
+  cycleStatus: (id: string) => Promise<void>
   setDropped: (id: string, dropped: boolean) => Promise<void>
   dismissHold: (id: string) => Promise<void>
   deleteTask: (id: string) => void
@@ -280,6 +283,50 @@ export const useNotebook = create<NotebookState>((set, get) => ({
     get().createTask(anchor?.id ?? null, '')
   },
 
+  // A backlog card dropped on today becomes an ordinary row that names the idea as its parent. The
+  // idea keeps its own row on its own day, so the same one can be dropped again and again.
+  copyIdea: (ideaId, text, afterId) => {
+    layoutBeforeWrite('')
+    const after = afterId
+      ? get().tasks.find((task) => task.id === afterId && task.side === 'main')
+      : undefined
+    let result
+    try {
+      result = window.branchlog.tasks.copyIdeaSync({
+        id: crypto.randomUUID(),
+        parentId: ideaId,
+        text,
+        afterId: after ? after.id : null,
+      })
+    } catch (error) {
+      console.error(error)
+      set({ error: 'Could not bring that idea onto today.' })
+      return null
+    }
+    if (!result.ok) {
+      set({ error: 'Could not bring that idea onto today.' })
+      return null
+    }
+    const task = result.task
+    const mark = result.continuation
+    set((state) => ({
+      tasks: [
+        ...state.tasks.map((item) =>
+          item.side === 'main' && item.orderIndex >= task.orderIndex
+            ? { ...item, orderIndex: item.orderIndex + 1 }
+            : item,
+        ),
+        task,
+      ].sort(byListOrder),
+      continuations: { ...state.continuations, [task.id]: mark },
+      focusedId: task.id,
+      focusRequest: { id: task.id, offset: task.text.length, anchor: true },
+      error: null,
+    }))
+    return task.id
+  },
+
+
   updateText: (id, text) => {
     layoutBeforeWrite('')
     const projectId = projectRefForText(text)
@@ -390,26 +437,26 @@ export const useNotebook = create<NotebookState>((set, get) => ({
     if (phase === 'defer') layoutAfterWrite()
   },
 
-  toggleDone: async (id) => {
+  setStatus: async (id, status) => {
     layoutBeforeWrite('')
     const current = get().tasks.find((task) => task.id === id)
-    if (!current) return
-    const done = !current.done
-    const previous = { done: current.done, dateCompleted: current.dateCompleted }
+    if (!current || current.status === status) return
+    const done = isCheckedStatus(status)
+    const previous = { status: current.status, done: current.done, dateCompleted: current.dateCompleted }
     set((state) => ({
       tasks: state.tasks.map((task) =>
         task.id === id
-          ? { ...task, done, dateCompleted: done ? localDateKey() : null }
+          ? { ...task, status, done, dateCompleted: done ? localDateKey() : null }
           : task,
       ),
       error: null,
     }))
     try {
-      const updated = await window.branchlog.tasks.update({ id, done })
+      const updated = await window.branchlog.tasks.update({ id, status })
       set((state) => ({
         tasks: state.tasks.map((task) =>
           task.id === id
-            ? { ...task, done: updated.done, dateCompleted: updated.dateCompleted }
+            ? { ...task, status: updated.status, done: updated.done, dateCompleted: updated.dateCompleted }
             : task,
         ),
       }))
@@ -421,6 +468,12 @@ export const useNotebook = create<NotebookState>((set, get) => ({
         error: 'Could not update that task.',
       }))
     }
+  },
+
+  cycleStatus: async (id) => {
+    const current = get().tasks.find((task) => task.id === id)
+    if (!current) return
+    await get().setStatus(id, nextTaskStatus(current.status))
   },
 
   setDropped: async (id, dropped) => {

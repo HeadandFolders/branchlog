@@ -12,7 +12,35 @@ import {
   type RemovedComments,
 } from '@shared/ai-comments'
 import type { OrganizeInput } from '@shared/types'
-import { requireCoordinate, requireDateKey, requireId, requireRecord, requireText } from './validate'
+import { MODEL_CONTEXT_TOKENS_RANGE } from '@shared/ai-settings'
+import { PARALLEL_RANGE, isModelKey, type LmLoadRequest } from '@shared/lm-host'
+import { parseAiBaseUrl, requireCoordinate, requireDateKey, requireId, requireRecord, requireText } from './validate'
+
+// The panel may ask for the host's own numbers, and after a reload it must not be answered from a read
+// that is fifteen seconds old.
+export function parseHostInfoInput(value: unknown): { baseUrl: string; force: boolean } {
+  const input = requireRecord(value)
+  return { baseUrl: parseAiBaseUrl(input.baseUrl), force: input.force === true }
+}
+
+// A reload request names one model the server reported and two whole numbers, and it carries no address:
+// main points the runner at the host the person already configured, not at one the page chose.
+function requireCount(value: unknown, range: { min: number; max: number }): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < range.min || value > range.max) {
+    throw new Error('Invalid load request')
+  }
+  return value
+}
+
+export function parseLmsLoadInput(value: unknown): LmLoadRequest {
+  const input = requireRecord(value)
+  if (!isModelKey(input.modelKey)) throw new Error('Invalid load request')
+  return {
+    modelKey: input.modelKey,
+    contextTokens: requireCount(input.contextTokens, MODEL_CONTEXT_TOKENS_RANGE),
+    parallel: requireCount(input.parallel, PARALLEL_RANGE),
+  }
+}
 
 export function parseCommentRequest(value: unknown): CommentRequest {
   const input = requireRecord(value)

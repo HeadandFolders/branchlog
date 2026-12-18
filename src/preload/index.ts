@@ -18,6 +18,17 @@ import {
 } from '@shared/ai-comments'
 import { defaultAiSettings, parseAiSettings, type AiSettings } from '@shared/ai-settings'
 import {
+  isLmHostInfo,
+  isLmInstanceRead,
+  isLmLoadEstimate,
+  isLmLoadResult,
+  type LmHostInfo,
+  type LmInstanceRead,
+  type LmLoadEstimate,
+  type LmLoadResult,
+  type LmLoadRequest,
+} from '@shared/lm-host'
+import {
   DEFAULT_BRIEFS_MAX_CHARS,
   isBriefResult,
   isBriefViewList,
@@ -41,6 +52,7 @@ import {
   isEarlierTaskList,
   isImageResult,
   isMapData,
+  isIdeaList,
   isMenuAction,
   isOrganizeResult,
   isTask,
@@ -52,6 +64,7 @@ import {
   type BranchlogApi,
   type CarryRun,
   type ContinuationWriteResult,
+  type CopyIdeaInput,
   type CreateBranchInput,
   type CreateContinuationInput,
   type CreateTaskInput,
@@ -140,6 +153,15 @@ const api: BranchlogApi = {
       const value: unknown = await ipcRenderer.invoke('tasks:searchEarlier', query)
       if (!isEarlierTaskList(value)) throw new Error('Could not complete that request')
       return value
+    },
+    ideas: async () => {
+      const value: unknown = await ipcRenderer.invoke('tasks:ideas')
+      if (!isIdeaList(value)) throw new Error('Could not complete that request')
+      return value
+    },
+    copyIdeaSync: (input: CopyIdeaInput): ContinuationWriteResult => {
+      const value: unknown = ipcRenderer.sendSync('tasks:copyIdeaSync', input)
+      return isContinuationWriteResult(value) ? value : { ok: false }
     },
     update: async (input: UpdateTaskInput) => {
       const value: unknown = await ipcRenderer.invoke('tasks:update', input)
@@ -326,6 +348,30 @@ const api: BranchlogApi = {
     testConnection: async (baseUrl: string): Promise<AiConnectionResult> => {
       const value: unknown = await ipcRenderer.invoke('ai:testConnection', baseUrl)
       if (!isAiConnectionResult(value)) return { ok: false, message: 'Could not complete that request' }
+      return value
+    },
+    hostInfo: async (input: { baseUrl: string; force?: boolean }): Promise<LmHostInfo> => {
+      const value: unknown = await ipcRenderer.invoke('ai:hostInfo', input)
+      if (!isLmHostInfo(value)) {
+        return { ok: false, message: 'Could not read LM Studio.', models: [], totalMemoryBytes: 0, freeMemoryBytes: 0 }
+      }
+      return value
+    },
+    instances: async (): Promise<LmInstanceRead> => {
+      const value: unknown = await ipcRenderer.invoke('ai:instances')
+      if (!isLmInstanceRead(value)) return { ok: false, message: 'Could not read the loaded models.', instances: [] }
+      return value
+    },
+    estimateLoad: async (input: LmLoadRequest): Promise<LmLoadEstimate> => {
+      const value: unknown = await ipcRenderer.invoke('ai:estimateLoad', input)
+      if (!isLmLoadEstimate(value)) {
+        return { ok: false, message: 'Could not estimate that load.', estimatedBytes: null, contextTokens: null, verdict: '' }
+      }
+      return value
+    },
+    applyLoad: async (input: LmLoadRequest): Promise<LmLoadResult> => {
+      const value: unknown = await ipcRenderer.invoke('ai:applyLoad', input)
+      if (!isLmLoadResult(value)) return { ok: false, message: 'Could not reload the model.', contextTokens: null, parallel: null }
       return value
     },
     requestComment: async (input: CommentRequest): Promise<AiCommentResult> => {

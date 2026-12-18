@@ -24,9 +24,18 @@ export interface MockLmStudio {
   requests: MockRequest[]
   setChatMode: (mode: MockChatMode) => void
   setModels: (ids: string[]) => void
+  setServerModels: (models: readonly MockServerModel[]) => void
   holdChatResponses: () => void
   releaseChatResponses: () => void
   close: () => Promise<void>
+}
+
+// The v0 shape the app reads context lengths from. A build that reports none leaves both fields out.
+export interface MockServerModel {
+  id: string
+  state?: 'loaded' | 'not-loaded'
+  max_context_length?: number
+  loaded_context_length?: number
 }
 
 const COMMENT = { comment: 'What does done look like for this?', type: 'question' }
@@ -96,6 +105,7 @@ export async function startMockLmStudio(
     rejectResponseFormat?: boolean
     models?: string[]
     organizeRows?: readonly MockOrganizeRow[]
+    serverModels?: readonly MockServerModel[]
   } = {},
 ): Promise<MockLmStudio> {
   let chatMode = options.chatMode ?? 'json'
@@ -106,12 +116,21 @@ export async function startMockLmStudio(
   const timers = new Set<NodeJS.Timeout>()
   let holding = false
   const heldResponses: (() => void)[] = []
+  // Nothing said about context by default, so a test that never passes serverModels keeps budgeting
+  // against exactly the number in its settings row.
+  let serverModels: readonly MockServerModel[] =
+    options.serverModels ?? (options.models ?? ['mock-model']).map((id) => ({ id, state: 'loaded' as const }))
 
   const server: Server = createServer((request, response) => {
     const url = request.url ?? ''
     if (request.method === 'GET' && url === '/v1/models') {
       requests.push({ method: 'GET', url, body: null })
       send(response, 200, { data: models.map((id) => ({ id, object: 'model' })) })
+      return
+    }
+    if (request.method === 'GET' && url === '/api/v0/models') {
+      requests.push({ method: 'GET', url, body: null })
+      send(response, 200, { data: serverModels.map((model) => ({ object: 'model', type: 'llm', ...model })) })
       return
     }
     if (request.method === 'POST' && url === '/v1/chat/completions') {
@@ -167,6 +186,11 @@ export async function startMockLmStudio(
     },
     setModels: (ids) => {
       models = ids
+    },
+    // A reload is the only thing that moves a loaded context, so this is how a test shows the server
+    // holding a different number than it did a moment ago.
+    setServerModels: (next) => {
+      serverModels = next
     },
     holdChatResponses: () => {
       holding = true

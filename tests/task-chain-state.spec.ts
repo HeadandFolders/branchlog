@@ -28,8 +28,8 @@ function openDb(): Database.Database {
 function insert(db: Database.Database, dateCreated: string, text = 'chain'): string {
   const id = randomUUID()
   db.prepare(
-    `INSERT INTO tasks (id, text, done, dateCreated, dateCompleted, side, orderIndex, chainId, droppedAt)
-     VALUES (?, ?, 0, ?, NULL, 'main', 0, ?, NULL)`,
+    `INSERT INTO tasks (id, text, status, dateCreated, dateCompleted, side, orderIndex, chainId, droppedAt)
+     VALUES (?, ?, 'unchecked', ?, NULL, 'main', 0, ?, NULL)`,
   ).run(id, text, dateCreated, id)
   return id
 }
@@ -41,7 +41,7 @@ function carried(db: Database.Database, dateCreated: string): string {
 }
 
 function finish(db: Database.Database, id: string, date: string | null): void {
-  db.prepare('UPDATE tasks SET done = ?, dateCompleted = ? WHERE id = ?').run(date === null ? 0 : 1, date, id)
+  db.prepare('UPDATE tasks SET status = ?, dateCompleted = ? WHERE id = ?').run(date === null ? 'unchecked' : 'checked', date, id)
 }
 
 function state(db: Database.Database, id: string) {
@@ -79,8 +79,8 @@ test('a later completion derives finished-later without rewriting the earlier co
     carriedDays: 0,
   })
   expect(state(db, live)).toMatchObject({ state: 'done', date: '2026-11-02', copyId: live })
-  expect(db.prepare('SELECT done, dateCompleted FROM tasks WHERE id = ?').get(origin)).toEqual({
-    done: 0,
+  expect(db.prepare('SELECT status, dateCompleted FROM tasks WHERE id = ?').get(origin)).toEqual({
+    status: 'unchecked',
     dateCompleted: null,
   })
 })
@@ -147,9 +147,9 @@ test('the earliest later completion supplies the derived date and copy', () => {
   const second = randomUUID()
   const third = randomUUID()
   db.prepare(
-    `INSERT INTO tasks (id, text, done, dateCreated, dateCompleted, side, orderIndex, carriedFromId, chainId)
-     VALUES (?, 'chain', 1, '2026-11-02', '2026-11-05', 'main', 0, ?, ?),
-            (?, 'chain', 1, '2026-11-03', '2026-11-04', 'main', 0, ?, ?)`,
+    `INSERT INTO tasks (id, text, status, dateCreated, dateCompleted, side, orderIndex, carriedFromId, chainId)
+     VALUES (?, 'chain', 'checked', '2026-11-02', '2026-11-05', 'main', 0, ?, ?),
+            (?, 'chain', 'checked', '2026-11-03', '2026-11-04', 'main', 0, ?, ?)`,
   ).run(second, first, first, third, second, first)
 
   expect(state(db, first)).toMatchObject({
@@ -225,8 +225,8 @@ test('200 visible tasks use one indexed chain-state query within the time budget
   const db = openDb()
   at('2026-11-01T12:00:00')
   const seed = db.prepare(
-    `INSERT INTO tasks (id, text, done, dateCreated, side, orderIndex, chainId)
-     VALUES (?, ?, 0, '2026-11-01', 'main', ?, ?)`,
+    `INSERT INTO tasks (id, text, status, dateCreated, side, orderIndex, chainId)
+     VALUES (?, ?, 'unchecked', '2026-11-01', 'main', ?, ?)`,
   )
   const ids: string[] = []
   db.transaction(() => {

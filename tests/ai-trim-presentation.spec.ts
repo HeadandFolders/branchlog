@@ -284,7 +284,7 @@ test('resolved dots belong beside the exact checkbox without shifting text; reop
 })
 
 test('resolved margin comments never remain as graph nodes or edges, even with a previous open node', () => {
-  const task: Task = { id: 'task', text: TASK, done: false, dateCreated: '2026-11-09', dateCompleted: null,
+  const task: Task = { id: 'task', text: TASK, status: 'unchecked', done: false, dateCreated: '2026-11-09', dateCompleted: null,
     parentId: null, side: 'main', x: 0, y: 0, width: 0, height: 0, orderIndex: 0, carriedFromId: null, chainId: 'task', droppedAt: null }
   const resolved: AiComment = { id: 'resolved', taskId: task.id, side: 'left', type: 'question', text: ORIGINAL,
     status: 'resolved', keptRanges: '[[5,9]]', x: -321, y: 87, createdAt: '2026-11-09T10:00:00.000Z', replies: [] }

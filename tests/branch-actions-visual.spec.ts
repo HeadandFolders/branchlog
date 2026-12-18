@@ -2,6 +2,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { closeApp, launchApp, writeTask } from './launch'
 
 const PAD = 12
+// The action row floats above the card: a 7px gap plus its own 28px box.
+const TOP_PAD = 44
 const BRANCH_TEXT = 'Ship it'
 const STATES = ['rest', 'hovered', 'selected', 'checked'] as const
 
@@ -60,14 +62,14 @@ async function setState(page: Page, branch: Locator, state: State): Promise<void
   await toRest(page)
 }
 
-// The handles and the selection outline sit outside the node box, so the frame is
-// padded rather than clipped to the node itself.
+// The handles, the selection outline and the floating action row sit outside the node box, so the
+// frame is padded rather than clipped to the node itself.
 async function photograph(page: Page, branch: Locator, name: string, state: State): Promise<void> {
   const box = await branch.boundingBox()
   if (!box) throw new Error('Missing branch box')
   const viewport = page.viewportSize()
   const x = Math.max(0, Math.round(box.x - PAD))
-  const y = Math.max(0, Math.round(box.y - PAD))
+  const y = Math.max(0, Math.round(box.y - TOP_PAD))
   const right = Math.min(viewport?.width ?? Infinity, Math.round(box.x + box.width + PAD))
   const bottom = Math.min(viewport?.height ?? Infinity, Math.round(box.y + box.height + PAD))
   const options = {

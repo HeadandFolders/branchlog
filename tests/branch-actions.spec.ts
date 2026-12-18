@@ -91,7 +91,7 @@ async function expectArrowOnCheckbox(page: Page, branch: Locator): Promise<void>
   expect(Math.abs(end.x - check.x)).toBeLessThanOrEqual(2)
 }
 
-test('a branch is bare at rest and its whole action row appears inside the node on hover', async () => {
+test('a branch is bare at rest and its floating action row sits above the card on hover', async () => {
   const { app, page, userData } = await launchApp()
   try {
     const branch = await makeBranch(page, 'axe too big')
@@ -112,22 +112,36 @@ test('a branch is bare at rest and its whole action row appears inside the node 
       background: 'rgba(0, 0, 0, 0)',
     })
     const actions = branch.locator('.task-actions')
+    const toolbar = branch.locator('.branch-toolbar')
     expect(await opacity(actions)).toBe('0')
+    expect(await opacity(toolbar)).toBe('0')
 
     const rest = await boxOf(branch)
     await branch.hover()
     expect(await opacity(actions)).toBe('1')
+    expect(await opacity(toolbar)).toBe('1')
     expect(await branch.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(
       await tokenColor(page, '--bg-subtle'),
     )
 
     const node = await boxOf(branch)
+    const row = await boxOf(actions)
+    const hitArea = await boxOf(toolbar)
+    // Above the card, its bottom a 6-8px gap off the card's top edge, and its right edge on the
+    // card's right edge. Both controls live inside that row, so none of them is inside the card.
+    const gap = node.y - (row.y + row.height)
+    expect(gap).toBeGreaterThanOrEqual(6)
+    expect(gap).toBeLessThanOrEqual(8)
+    expect(Math.abs(node.x + node.width - (row.x + row.width))).toBeLessThanOrEqual(1)
+    // The gap is not dead canvas: the toolbar's own box spans it, so a pointer travelling from the
+    // card into the row stays on the node the whole way and the row never fades mid-move.
+    expect(hitArea.y + hitArea.height).toBeGreaterThanOrEqual(node.y)
+    expect(contains(hitArea, row)).toBe(true)
     const controls = branch.locator('.task-action')
     expect(await controls.count()).toBe(2)
     for (let index = 0; index < 2; index += 1) {
-      expect(contains(node, await boxOf(controls.nth(index)))).toBe(true)
+      expect(contains(row, await boxOf(controls.nth(index)))).toBe(true)
     }
-    expect(contains(node, await boxOf(actions))).toBe(true)
     expect(contains(node, await boxOf(branch.locator('.branch-dot')))).toBe(true)
 
     // Nothing the node owns is painted below its box.
@@ -150,36 +164,78 @@ test('a branch is bare at rest and its whole action row appears inside the node 
   }
 })
 
-test('the pointer reaches every control in small steps without the row vanishing', async () => {
+test('a card reveals its floating controls to a pointer walking up from either side of that gap', async () => {
   const { app, page, userData } = await launchApp()
   try {
     const branch = await makeBranch(page, 'walk over here')
     await toRest(page)
     const actions = branch.locator('.task-actions')
-    const text = await boxOf(branch.locator('[data-task-text]'))
-    const start = { x: text.x + 4, y: text.y + text.height / 2 }
-
-    for (const action of ['let-go', 'delete']) {
-      await page.mouse.move(start.x, start.y)
-      expect(await opacity(actions)).toBe('1')
-      const target = await boxOf(branch.locator(`.task-action[data-action="${action}"]`))
-      const end = { x: target.x + target.width / 2, y: target.y + target.height / 2 }
-      for (let step = 1; step <= 12; step += 1) {
-        await page.mouse.move(
-          start.x + ((end.x - start.x) * step) / 12,
-          start.y + ((end.y - start.y) * step) / 12,
-        )
+    // Both ways the row is reached: the click that raises the handles keeps it shown, and a plain
+    // hover has to hold it shown the whole way up, or the row fades under the pointer.
+    for (const reveal of ['hover', 'selected'] as const) {
+      await toRest(page)
+      if (reveal === 'selected') {
+        await branch.click({ position: { x: 6, y: 6 } })
+        await expect(branch).toHaveClass(/selected/)
+      } else {
+        await branch.hover()
         expect(await opacity(actions)).toBe('1')
       }
-      const hit = await page.evaluate(
-        ({ x, y, name }) => {
-          const element = document.elementFromPoint(x, y)
-          return element?.closest(`.task-action[data-action="${name}"]`) !== null
-        },
-        { ...end, name: action },
-      )
-      expect(hit).toBe(true)
+      const text = await boxOf(branch.locator('[data-task-text]'))
+      const start = { x: text.x + 4, y: text.y + text.height / 2 }
+
+      for (const action of ['let-go', 'delete']) {
+        await page.mouse.move(start.x, start.y)
+        expect(await opacity(actions)).toBe('1')
+        const target = await boxOf(branch.locator(`.task-action[data-action="${action}"]`))
+        const end = { x: target.x + target.width / 2, y: target.y + target.height / 2 }
+        for (let step = 1; step <= 12; step += 1) {
+          await page.mouse.move(
+            start.x + ((end.x - start.x) * step) / 12,
+            start.y + ((end.y - start.y) * step) / 12,
+          )
+          expect(await opacity(actions)).toBe('1')
+        }
+        const hit = await page.evaluate(
+          ({ x, y, name }) => {
+            const element = document.elementFromPoint(x, y)
+            return element?.closest(`.task-action[data-action="${name}"]`) !== null
+          },
+          { ...end, name: action },
+        )
+        expect(hit).toBe(true)
+      }
     }
+  } finally {
+    await closeApp(app, userData)
+  }
+})
+
+test('the row rises with the handles, stays through typing, and survives its own icons', async () => {
+  const { app, page, userData } = await launchApp()
+  try {
+    const branch = await makeBranch(page, 'stay shown')
+    await toRest(page)
+    const toolbar = branch.locator('.branch-toolbar')
+    expect(await opacity(toolbar)).toBe('0')
+
+    await branch.click({ position: { x: 6, y: 6 } })
+    await expect(branch.locator('.react-flow__resize-control.handle')).toHaveCount(4)
+    expect(await opacity(toolbar)).toBe('1')
+
+    const text = branch.locator('[data-task-text]')
+    await text.click()
+    await page.keyboard.type(' and typed')
+    await expect(text).toHaveText('stay shown and typed')
+    expect(await opacity(toolbar)).toBe('1')
+
+    await branch.locator('.task-action[data-action="let-go"]').click()
+    await expect(branch.locator('[data-task-row]')).toHaveAttribute('data-state', 'dropped')
+    expect(await opacity(toolbar)).toBe('1')
+    await expect(branch.locator('.task-action[data-action="undrop"]')).toHaveCount(1)
+
+    await toRest(page)
+    expect(await opacity(toolbar)).toBe('0')
   } finally {
     await closeApp(app, userData)
   }
@@ -234,7 +290,8 @@ test('every control is an unlabelled 16px icon on a 24px target, in one muted to
     expect(dot.width).toBe(12)
     expect(dot.height).toBe(12)
     const last = await boxOf(branch.locator('.task-action[data-action="delete"]'))
-    expect(dot.x - (last.x + last.width)).toBeGreaterThanOrEqual(8)
+    // The row floats above the card now, so it never crowds the dot's own column.
+    expect(dot.y - (last.y + last.height)).toBeGreaterThanOrEqual(6)
   } finally {
     await closeApp(app, userData)
     await mock.close()
@@ -375,13 +432,14 @@ test('Tab walks the controls in order, Enter lets go, and clicking never moves t
     const before = await boxOf(branch)
     await branch.locator('[data-task-text]').click()
     await page.keyboard.press('Tab')
+    await expect(branch.locator('.branch-dot')).toBeFocused()
+    await page.keyboard.press('Tab')
     await expect(branch.locator('.task-action[data-action="let-go"]')).toBeFocused()
     await page.keyboard.press('Tab')
     await expect(branch.locator('.task-action[data-action="delete"]')).toBeFocused()
-    await page.keyboard.press('Tab')
-    await expect(branch.locator('.branch-dot')).toBeFocused()
 
     await branch.locator('[data-task-text]').click()
+    await page.keyboard.press('Tab')
     await page.keyboard.press('Tab')
     await page.keyboard.press('Enter')
     await expect(branch.locator('[data-task-row]')).toHaveAttribute('data-state', 'dropped')
@@ -430,15 +488,15 @@ test('the axe still deletes the branch and its descendants, with the undo notice
   }
 })
 
-test('Ask AI still answers inside the branch from its place in the action row', async () => {
+test('Ask AI still answers inside the branch from its place in the floating row', async () => {
   const mock = await startMockLmStudio()
   const { app, page, userData } = await launchApp()
   try {
     const branch = await prepareAsk(page, mock.url)
     await askBranch(branch)
     await expect(branch.locator('[data-ai-answer]')).toBeVisible()
-    const node = await boxOf(branch)
-    expect(contains(node, await boxOf(branch.locator('.task-action[data-action="ask-ai"]')))).toBe(true)
+    const row = await boxOf(branch.locator('.branch-toolbar'))
+    expect(contains(row, await boxOf(branch.locator('.task-action[data-action="ask-ai"]')))).toBe(true)
     await expect(branch.locator('.task-action[data-action="ask-ai"]')).toHaveAttribute('aria-label', 'Ask AI')
   } finally {
     await closeApp(app, userData)

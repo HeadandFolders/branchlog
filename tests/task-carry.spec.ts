@@ -57,9 +57,9 @@ test('unfinished tasks appear on the next day and remain on the first day', asyn
   try {
     await writeLines(page, 'Milk', 'Bread')
     await expect.poll(() => saved(userData).map((row) => row.text)).toEqual(['Milk', 'Bread'])
+    // The clock passing the open day takes the page with it, so nothing gets typed into a day
+    // that has already ended.
     await jumpTo(app, page, day2)
-    await expect(heading(page)).not.toHaveText('Today')
-    await page.getByRole('button', { name: 'Next day' }).click()
     await expect(heading(page)).toHaveText('Today')
     await expect(page.locator('[data-task-text]')).toHaveText(['Milk', 'Bread'])
     await page.getByRole('button', { name: 'Previous day' }).click()
@@ -89,18 +89,48 @@ test('midnight carries the open day forward without a restart', async () => {
     await expect.poll(() => page.evaluate(() => window.location.search)).toContain('before-midnight')
     await writeTask(page, 'Overnight')
     await expect.poll(() => saved(userData).map((row) => row.text)).toEqual(['Overnight'])
-    const openedDay = await page.getByRole('textbox', { name: 'Choose a date' }).inputValue()
-    await expect(heading(page)).not.toHaveText('Today', { timeout: 45_000 })
-    await page.getByRole('button', { name: 'Next day' }).click()
+    const picker = page.getByRole('textbox', { name: 'Choose a date' })
+    const openedDay = await picker.inputValue()
+    const nextDay = addDays(openedDay, 1)
+    // Midnight carries the open day forward, and the page follows the clock instead of staying on
+    // the day that just ended. The copy is on screen the moment the day changes.
+    await expect(picker).toHaveValue(nextDay, { timeout: 45_000 })
     await expect(heading(page)).toHaveText('Today')
     await expect(page.locator('[data-task-text]')).toHaveText('Overnight')
     await page.getByRole('button', { name: 'Previous day' }).click()
+    await expect(heading(page)).not.toHaveText('Today')
     await expect(page.locator('[data-task-text]')).toHaveText('Overnight')
-    const nextDay = addDays(openedDay, 1)
-    await expect.poll(() => saved(userData).map((row) => row.dateCreated)).toEqual([openedDay, nextDay])
-    const links = saved(userData)
-    expect(links[1]?.carriedFromId).toBeTruthy()
-    expect(links[0]?.carriedFromId).toBeNull()
+    await expect
+      .poll(() =>
+        saved(userData).map((row) => `${row.dateCreated} ${row.carriedFromId === null ? 'original' : 'copy'}`),
+      )
+      .toEqual([`${openedDay} original`, `${nextDay} copy`])
+  } finally {
+    await closeApp(app, userData)
+  }
+})
+
+test('the clock moves only the day view that was today', async () => {
+  const opened = await launchApp('', { env: { BRANCHLOG_NOW: day1 } })
+  const { app, page, userData } = opened
+  try {
+    await writeTask(page, 'Milk')
+    await expect.poll(() => saved(userData).map((row) => row.text)).toEqual(['Milk'])
+    const picker = page.getByRole('textbox', { name: 'Choose a date' })
+    await jumpTo(app, page, day2)
+    await expect(heading(page)).toHaveText('Today')
+    // A day the person went back to on purpose is not the day that just ended, so the clock moving
+    // on leaves that view exactly where they left it.
+    await picker.fill('2026-11-01')
+    await expect(heading(page)).not.toHaveText('Today')
+    await jumpTo(app, page, day4)
+    await expect(picker).toHaveValue('2026-11-01')
+    await expect(heading(page)).not.toHaveText('Today')
+    await page.getByRole('button', { name: 'Menu' }).click()
+    await page.getByRole('menuitem', { name: 'Go to Today' }).click()
+    await expect(picker).toHaveValue('2026-11-04')
+    await expect(heading(page)).toHaveText('Today')
+    await expect(page.locator('[data-task-text]')).toHaveText('Milk')
   } finally {
     await closeApp(app, userData)
   }

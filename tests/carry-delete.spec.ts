@@ -16,19 +16,19 @@ let dir: string
 function insert(text: string, dateCreated: string, overrides: Partial<Task> = {}): string {
   const id = randomUUID()
   const task = {
-    id, text, dateCreated, done: false, dateCompleted: null, parentId: null,
+    id, text, dateCreated, status: 'unchecked', dateCompleted: null, parentId: null,
     x: 0, y: 0, width: 240, height: 0, side: 'main', orderIndex: 0,
     carriedFromId: null, chainId: id, droppedAt: null, ...overrides,
   }
   db.prepare(
     `INSERT INTO tasks (
-       id, text, done, dateCreated, dateCompleted, parentId, x, y, width, height, side, orderIndex,
+       id, text, status, dateCreated, dateCompleted, parentId, x, y, width, height, side, orderIndex,
        carriedFromId, chainId, droppedAt
      ) VALUES (
-       @id, @text, @done, @dateCreated, @dateCompleted, @parentId, @x, @y, @width, @height, @side, @orderIndex,
+       @id, @text, @status, @dateCreated, @dateCompleted, @parentId, @x, @y, @width, @height, @side, @orderIndex,
        @carriedFromId, @chainId, @droppedAt
      )`,
-  ).run({ ...task, done: task.done ? 1 : 0 })
+  ).run(task)
   return id
 }
 
@@ -58,7 +58,7 @@ test.afterEach(() => {
 })
 
 test('deleting a finished parent preserves later carried branch subtrees and undo restores exact links', () => {
-  const parent = insert('finished parent', '2026-11-01', { done: true, dateCompleted: '2026-11-01' })
+  const parent = insert('finished parent', '2026-11-01', { status: 'checked', dateCompleted: '2026-11-01' })
   const branch = insert('branch', '2026-11-01', { parentId: parent, side: 'right', x: 40, y: 80 })
   const child = insert('child', '2026-11-01', { parentId: branch, side: 'right', x: 100, y: 120 })
   process.env.BRANCHLOG_NOW = '2026-11-02T12:00:00'

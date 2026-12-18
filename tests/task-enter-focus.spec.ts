@@ -274,6 +274,44 @@ test.describe('alt enter branches from the current task', () => {
     await expect(page.locator('.react-flow__edge')).toHaveCount(1)
   })
 
+  test('ctrl b from a main-list task focuses the new branch', async () => {
+    await writeTask(page, 'origin')
+    await page.keyboard.press(`${modifier}+B`)
+    await page.keyboard.type('child')
+    const branch = page.locator('.react-flow__node-branch [data-task-text]')
+    await expect(branch).toHaveText('child')
+    expect(await activeTaskId(page)).toBe(await branch.getAttribute('data-task-id'))
+    await expect(page.locator('.react-flow__node-mainList [data-task-text]')).toHaveText('origin')
+    await expect(page.locator('.react-flow__edge')).toHaveCount(1)
+  })
+
+  test('ctrl b inside a branch focuses a branch of that branch', async () => {
+    await writeTask(page, 'origin')
+    await page.keyboard.press(`${modifier}+B`)
+    await page.keyboard.type('parent')
+    const parentId = await page
+      .locator('.react-flow__node-branch [data-task-text]')
+      .first()
+      .getAttribute('data-task-id')
+    if (!parentId) throw new Error('Parent id is missing')
+    await page.keyboard.press(`${modifier}+B`)
+    await page.keyboard.type('child')
+    const child = page.locator('.react-flow__node-branch [data-task-text]').nth(1)
+    await expect(child).toHaveText('child')
+    const childId = await child.getAttribute('data-task-id')
+    if (!childId) throw new Error('Child id is missing')
+    expect(parentOf(userData, childId)).toBe(parentId)
+  })
+
+  test('ctrl b with no task focused creates nothing and writes nothing', async () => {
+    await writeTask(page, 'origin')
+    await page.keyboard.press('Escape')
+    await page.locator('.react-flow__pane').click({ position: { x: 8, y: 8 } })
+    await page.keyboard.press(`${modifier}+B`)
+    await expect(page.locator('.react-flow__node-branch')).toHaveCount(0)
+    await expect(page.locator('[data-task-text]').first()).toHaveText('origin')
+  })
+
   test('alt enter inside a branch focuses a branch of that branch', async () => {
     await writeTask(page, 'origin')
     await page.getByRole('button', { name: 'Branch from this task' }).click()

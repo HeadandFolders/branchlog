@@ -53,8 +53,8 @@ async function jumpTo(app: ElectronApplication, page: Page, iso: string): Promis
 }
 
 async function carryToToday(app: ElectronApplication, page: Page, iso: string): Promise<void> {
+  // A clock jump takes a view that was today along with it, so the copies are already on screen.
   await jumpTo(app, page, iso)
-  await page.getByRole('button', { name: 'Next day' }).click()
   await expect(heading(page)).toHaveText('Today')
 }
 

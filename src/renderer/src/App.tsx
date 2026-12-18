@@ -5,6 +5,8 @@ import { BriefAutocomplete } from './components/BriefAutocomplete'
 import { CalendarView } from './components/CalendarView'
 import { DailyCanvas } from './components/DailyCanvas'
 import { EarlierSearch } from './components/EarlierSearch'
+import { IdeasPanel } from './components/IdeasPanel'
+import { TaskStatusMenu } from './components/TaskStatusMenu'
 import { ThemeLab } from './components/ThemeLab'
 import { DeleteNotice } from './components/DeleteNotice'
 import { TopBar } from './components/TopBar'
@@ -12,7 +14,10 @@ import { branchFromShortcut, installBranchShortcut } from './lib/branch-from'
 import { installBriefComplete } from './lib/brief-complete-keys'
 import { installAiSettingsShortcut } from './lib/ai-settings-keys'
 import { installAiTrigger } from './lib/ai-trigger-install'
+import { useDayRollover } from './lib/day-rollover'
 import { installEarlierShortcut, openEarlierSearch } from './lib/earlier-search'
+import { installIdeasShortcut } from './lib/ideas-shortcut'
+import { installIdeaDrop } from './lib/idea-drop'
 import { installMapShortcut } from './lib/map-shortcut'
 import { installNewTaskShortcut } from './lib/new-task'
 import { copyFromMenu, cutFromMenu, selectAllFromMenu } from './lib/list-edit'
@@ -66,6 +71,7 @@ class AppErrorBoundary extends Component<BoundaryProps, BoundaryState> {
 function Notebook() {
   tempCountRender('Notebook')
   useCarrySync()
+  useDayRollover()
   const error = useNotebook((state) => state.error)
   const goToDate = useNotebook((state) => state.goToDate)
   const view = useView((state) => state.view)
@@ -100,6 +106,8 @@ function Notebook() {
     const removeAiTrigger = installAiTrigger()
     const removeBriefComplete = installBriefComplete()
     const removeAskAi = installAskAiLifecycle()
+    const removeIdeasShortcut = installIdeasShortcut()
+    const removeIdeaDrop = installIdeaDrop()
     const onUnload = (): void => {
       useNotebook.getState().flushPendingSync()
       flushKeptWrites()
@@ -121,6 +129,8 @@ function Notebook() {
       removeAiTrigger()
       removeBriefComplete()
       removeAskAi()
+      removeIdeasShortcut()
+      removeIdeaDrop()
       window.removeEventListener('beforeunload', onUnload)
     }
   }, [goToDate])
@@ -130,6 +140,8 @@ function Notebook() {
       <TopBar />
       <EarlierSearch />
       <BriefAutocomplete />
+      <TaskStatusMenu />
+      <IdeasPanel />
       <main className="min-h-0 flex-1">
         {view === 'calendar' ? (
           <CalendarView />

@@ -1,5 +1,9 @@
 export type AiThinkingMode = 'on' | 'off'
 
+// 'auto' budgets against the context LM Studio says it allocated; 'manual' keeps a number the person
+// typed, but never more than the server holds.
+export type AiContextMode = 'auto' | 'manual'
+
 export interface AiSettings {
   enabled: boolean
   baseUrl: string
@@ -9,6 +13,7 @@ export interface AiSettings {
   answerMaxChars: number
   chatTimeoutMs: number
   thinkingMode: AiThinkingMode
+  contextMode: AiContextMode
   modelContextTokens: number
   requestClarify: boolean
   remarkOnRequests: boolean
@@ -19,10 +24,13 @@ export const MAX_COMMENTS_RANGE = { min: 0, max: 500 }
 export const PAUSE_DELAY_RANGE = { min: 500, max: 60_000 }
 export const ANSWER_MAX_CHARS_RANGE = { min: 500, max: 40_000 }
 export const CHAT_TIMEOUT_MS_RANGE = { min: 10_000, max: 600_000 }
-export const MODEL_CONTEXT_TOKENS_RANGE = { min: 2_048, max: 131_072 }
+// The ceiling is only a shape check. What a request can actually use is bounded by what the server
+// reports, which is how a 262,144-token model stays writable.
+export const MODEL_CONTEXT_TOKENS_RANGE = { min: 2_048, max: 1_048_576 }
 export const DEFAULT_ANSWER_MAX_CHARS = 8_000
 export const DEFAULT_CHAT_TIMEOUT_MS = 300_000
 export const DEFAULT_THINKING_MODE: AiThinkingMode = 'on'
+export const DEFAULT_CONTEXT_MODE: AiContextMode = 'auto'
 export const DEFAULT_MODEL_CONTEXT_TOKENS = 8_192
 export const DEFAULT_REQUEST_CLARIFY = true
 export const DEFAULT_REMARK_ON_REQUESTS = false
@@ -38,6 +46,7 @@ export function defaultAiSettings(): AiSettings {
     answerMaxChars: DEFAULT_ANSWER_MAX_CHARS,
     chatTimeoutMs: DEFAULT_CHAT_TIMEOUT_MS,
     thinkingMode: DEFAULT_THINKING_MODE,
+    contextMode: DEFAULT_CONTEXT_MODE,
     modelContextTokens: DEFAULT_MODEL_CONTEXT_TOKENS,
     requestClarify: DEFAULT_REQUEST_CLARIFY,
     remarkOnRequests: DEFAULT_REMARK_ON_REQUESTS,
@@ -102,6 +111,10 @@ export function isThinkingMode(value: unknown): value is AiThinkingMode {
   return value === 'on' || value === 'off'
 }
 
+export function isContextMode(value: unknown): value is AiContextMode {
+  return value === 'auto' || value === 'manual'
+}
+
 function optionalBoolean(value: unknown, fallback: boolean): boolean {
   if (value === undefined) return fallback
   if (typeof value !== 'boolean') throw new Error('Invalid AI settings')
@@ -118,6 +131,9 @@ export function parseAiSettings(value: unknown): AiSettings {
     throw new Error('Invalid AI settings')
   }
   if (input.thinkingMode !== undefined && !isThinkingMode(input.thinkingMode)) {
+    throw new Error('Invalid AI settings')
+  }
+  if (input.contextMode !== undefined && !isContextMode(input.contextMode)) {
     throw new Error('Invalid AI settings')
   }
   return {
@@ -139,6 +155,7 @@ export function parseAiSettings(value: unknown): AiSettings {
       DEFAULT_CHAT_TIMEOUT_MS,
     ),
     thinkingMode: isThinkingMode(input.thinkingMode) ? input.thinkingMode : DEFAULT_THINKING_MODE,
+    contextMode: isContextMode(input.contextMode) ? input.contextMode : DEFAULT_CONTEXT_MODE,
     modelContextTokens: optionalIntegerInRange(
       input.modelContextTokens,
       MODEL_CONTEXT_TOKENS_RANGE.min,

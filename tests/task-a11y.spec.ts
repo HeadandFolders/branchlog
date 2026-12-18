@@ -23,24 +23,26 @@ test.describe('editor access', () => {
     await expect(task).toHaveCSS('direction', 'rtl')
   })
 
-  test('a task is tabbable, multiline, and shows a focus ring', async () => {
+  test('a task is tabbable, multiline, and focused by its caret alone', async () => {
     const task = await writeTask(page, 'hello')
     await expect(task).toHaveAttribute('aria-multiline', 'true')
     await page.keyboard.press('Escape')
-    let outline = ''
+    let painted: { outline: string; border: string; shadow: string } | null = null
     // One row is a long cycle: its own controls, the canvas attribution, then the whole top bar
     // (menu, day note, date picker, prev/next) before the tab order wraps back to the next field.
     for (let step = 0; step < 24; step += 1) {
       await page.keyboard.press('Tab')
-      outline = await page.evaluate(() => {
+      painted = await page.evaluate(() => {
         const element = document.activeElement
-        if (!(element instanceof HTMLElement) || !element.matches('[data-task-text]')) return ''
-        return getComputedStyle(element).outlineStyle
+        if (!(element instanceof HTMLElement) || !element.matches('[data-task-text]')) return null
+        const style = getComputedStyle(element)
+        return { outline: style.outlineStyle, border: style.borderTopWidth, shadow: style.boxShadow }
       })
-      if (outline) break
+      if (painted) break
     }
-    expect(outline).not.toBe('')
-    expect(outline).not.toBe('none')
+    // The caret is the whole focus mark: the field wears no border, outline or shadow.
+    expect(painted).not.toBeNull()
+    expect(painted).toEqual({ outline: 'none', border: '0px', shadow: 'none' })
   })
 
   test('spellcheck is on while editing', async () => {

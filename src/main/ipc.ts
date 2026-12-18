@@ -5,7 +5,9 @@ import { DEFAULT_BRIEFS_MAX_CHARS, type BriefResult } from '@shared/ai-briefs'
 import type { Ack, ContinuationWriteResult, TopicWriteResult, WriteResult } from '@shared/types'
 import { createContinuation, listContinuations, searchEarlierTasks } from './continuation'
 import { installAiRequestIpc } from './ai-request-ipc'
+import { hostInfo } from './ai-context-window'
 import { cancelAiFlights } from './ai-flight'
+import { applyLoad, estimateLoad, readInstances } from './lms-cli'
 import { readAiSettings, writeAiSettings } from './ai-settings-store'
 import {
   deleteBrief,
@@ -23,7 +25,16 @@ import { briefErrorMessage, linkFiles, linkFolder, listBriefViews, refreshBrief,
 import { readDayNote, writeDayNote } from './day-note'
 import { getDatabase } from './database'
 import { listModels } from './lm-studio'
-import { createBranch, createTask, getTask, listActivityCounts, listTasksByDate, updateTask } from './database'
+import {
+  copyIdeaToToday,
+  createBranch,
+  createTask,
+  getTask,
+  listActivityCounts,
+  listIdeas,
+  listTasksByDate,
+  updateTask,
+} from './database'
 import { dropTask, readAutoCarry, undropTask, writeAutoCarry } from './carry'
 import { replaceDay } from './day-sync'
 import { deleteImages, dropImage, listImages, pasteImage, replaceImages, resizeImage } from './images'
@@ -68,10 +79,12 @@ import {
   parseCommentProject,
   parseCommentStatus,
   parseCreateBranch,
+  parseCopyIdea,
   parseCreateContinuation,
   parseCreateTask,
   parseDayNoteWrite,
   parseEarlierQuery,
+  parseHostInfoInput,
   parseImageDelete,
   parseImageDrop,
   parseImagePaste,
@@ -80,6 +93,7 @@ import {
   parseKeptRangesInput,
   parseLayoutCommit,
   parseFlag,
+  parseLmsLoadInput,
   parseMapLayoutMode,
   parseMapPositions,
   parseRemovedComments,
@@ -239,6 +253,25 @@ export function installIpc(): void {
       console.error('tasks:searchEarlier', error)
       if (error instanceof Error && error.message.startsWith('Invalid')) throw new Error(error.message)
       throw new Error('Could not complete that request')
+    }
+  })
+
+  ipcMain.handle('tasks:ideas', () => {
+    try {
+      return listIdeas()
+    } catch (error) {
+      console.error('tasks:ideas', error)
+      throw new Error('Could not complete that request')
+    }
+  })
+
+  ipcMain.on('tasks:copyIdeaSync', (event, payload: unknown) => {
+    tempMark('ipc-call', { channel: 'tasks:copyIdeaSync' })
+    try {
+      const copied = copyIdeaToToday(parseCopyIdea(payload))
+      event.returnValue = { ok: true, task: copied.task, continuation: copied.continuation }
+    } catch (error) {
+      event.returnValue = failure(error)
     }
   })
 
@@ -612,6 +645,54 @@ export function installIpc(): void {
       return { ok: false, message: error instanceof Error ? error.message : 'Invalid AI address' }
     }
     return listModels(baseUrl)
+  })
+
+  ipcMain.handle('ai:hostInfo', async (_event, payload: unknown) => {
+    try {
+      const input = parseHostInfoInput(payload)
+      return await hostInfo(input.baseUrl, input.force)
+    } catch (error) {
+      console.error(error)
+      const message = error instanceof Error ? error.message : 'Could not read LM Studio.'
+      return { ok: false, message, models: [], totalMemoryBytes: 0, freeMemoryBytes: 0 }
+    }
+  })
+
+  // Changing what the model holds is a command-line job: no REST route loads a model. The address in
+  // every one of these comes from main's own settings, never from the page.
+  ipcMain.handle('ai:instances', async () => {
+    try {
+      return await readInstances()
+    } catch (error) {
+      console.error(error)
+      const message = error instanceof Error ? error.message : 'Could not read the loaded models.'
+      return { ok: false, message, instances: [] }
+    }
+  })
+
+  ipcMain.handle('ai:estimateLoad', async (_event, payload: unknown) => {
+    try {
+      const input = parseLmsLoadInput(payload)
+      return await estimateLoad({ ...input, baseUrl: readAiSettings().baseUrl })
+    } catch (error) {
+      console.error(error)
+      const message = error instanceof Error ? error.message : 'Could not estimate that load.'
+      return { ok: false, message, estimatedBytes: null, contextTokens: null, verdict: '' }
+    }
+  })
+
+  ipcMain.handle('ai:applyLoad', async (_event, payload: unknown) => {
+    try {
+      const input = parseLmsLoadInput(payload)
+      // The reload interrupts whatever the model was answering, so the page stops waiting on it now
+      // instead of after the model comes back.
+      cancelAiFlights()
+      return await applyLoad({ ...input, baseUrl: readAiSettings().baseUrl })
+    } catch (error) {
+      console.error(error)
+      const message = error instanceof Error ? error.message : 'Could not reload the model.'
+      return { ok: false, message, contextTokens: null, parallel: null }
+    }
   })
 
   installAiRequestIpc()

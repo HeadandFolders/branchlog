@@ -101,7 +101,7 @@ test.describe('the today label', () => {
   })
 })
 
-test('midnight rolls the today label without a restart', async () => {
+test('midnight takes the open day to the new today without a restart', async () => {
   test.setTimeout(90_000)
   const launched = await launchApp('', { env: { BRANCHLOG_NOW: 'before-midnight:20' } })
   try {
@@ -109,10 +109,8 @@ test('midnight rolls the today label without a restart', async () => {
     const picker = dateField(launched.page)
     await expect(title).toHaveText('Today')
     const opened = await picker.inputValue()
-    await expect(title).toHaveText(titleFor(opened, addDays(opened, 1)), { timeout: 40_000 })
-    await expect(launched.page.getByText('Today', { exact: true })).toHaveCount(0)
-    await launched.page.getByRole('button', { name: 'Next day' }).click()
-    await expect(picker).toHaveValue(addDays(opened, 1))
+    // The day on screen was today, so the clock keeps it: Today, and the new date to write into.
+    await expect(picker).toHaveValue(addDays(opened, 1), { timeout: 40_000 })
     await expect(title).toHaveText('Today')
   } finally {
     await closeApp(launched.app, launched.userData)

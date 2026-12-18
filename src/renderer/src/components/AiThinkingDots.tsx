@@ -1,7 +1,7 @@
 import { useAiComments } from '../store/ai-comments'
 
 export function AiThinkingDots({ taskId, commentId }: { taskId?: string; commentId?: string }) {
-  const thinking = useAiComments((state) => taskId ? state.thinkingTaskId === taskId : state.replyingId === commentId)
+  const thinking = useAiComments((state) => taskId ? state.thinkingTaskId === taskId : state.pendingReply?.commentId === commentId)
   if (!thinking) return null
   return (
     <span

@@ -10,7 +10,11 @@ import { AiThinkingDots } from './AiThinkingDots'
 
 export const AiCommentBody = memo(function AiCommentBody({ id }: { id: string }) {
   const comment = useAiComments((state) => state.comments.find((item) => item.id === id))
-  const replyBusy = useAiComments((state) => state.replyingId !== null)
+  const replyBusy = useAiComments((state) => state.pendingReply !== null)
+  const pending = useAiComments((state) => {
+    const reply = state.pendingReply
+    return reply && reply.commentId === id ? reply.text : null
+  })
   const asking = useAskAi((state) => state.requestId !== null)
   const setStatus = useAiComments((state) => state.setStatus)
   const remove = useAiComments((state) => state.remove)
@@ -40,10 +44,14 @@ export const AiCommentBody = memo(function AiCommentBody({ id }: { id: string })
   const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault()
     if (busy || draft.trim() === '') return
+    const text = draft
     setShowReplies(true)
-    const sent = await sendReply(id, draft)
-    if (sent) setDraft('')
+    setDraft('')
+    const sent = await sendReply(id, text)
+    if (!sent) setDraft(text)
   }
+
+  const showThread = pending !== null || ((showReplies || trimmed) && comment.replies.length > 0)
 
   return (
     <div
@@ -75,7 +83,7 @@ export const AiCommentBody = memo(function AiCommentBody({ id }: { id: string })
           onSelectionChange={selectionChanged}
         />
       </p>
-      {(showReplies || trimmed) && comment.replies.length > 0 ? (
+      {showThread ? (
         <div className={`ai-reply-thread nowheel${!expanded && !keptReplies ? ' sr-only' : ''}`} data-ai-replies="">
           {comment.replies.map((reply) => (
             <p key={reply.id} className={`${reply.role === 'ai' ? 'ai-reply ai-reply-ai' : 'ai-reply ai-reply-user'}${!expanded && parseRanges(reply.keptRanges).length === 0 ? ' sr-only' : ''}`} dir={textDirection(reply.text)}>
@@ -91,6 +99,12 @@ export const AiCommentBody = memo(function AiCommentBody({ id }: { id: string })
               />
             </p>
           ))}
+          {pending !== null ? (
+            <p className="ai-reply ai-reply-user" dir={textDirection(pending)} data-ai-pending-reply="">
+              <span className="ai-reply-role">You</span>
+              <span className="ai-pending-reply-text">{pending}</span>
+            </p>
+          ) : null}
         </div>
       ) : null}
       <AiThinkingDots commentId={id} />

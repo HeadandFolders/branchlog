@@ -85,6 +85,7 @@ function sameTask(a: Task, b: Task): boolean {
   return (
     a.id === b.id &&
     a.text === b.text &&
+    a.status === b.status &&
     a.done === b.done &&
     a.dateCreated === b.dateCreated &&
     a.dateCompleted === b.dateCompleted &&
@@ -123,6 +124,7 @@ function singleTextChange(before: Task[], after: Task[]): string | null {
     // Typing "@auth" into a row changes its text and its binding in the same run, so the binding
     // rides along with the row that was typed in. Any other field moving is a different edit.
     const restSame =
+      left.status === right.status &&
       left.done === right.done &&
       left.dateCreated === right.dateCreated &&
       left.dateCompleted === right.dateCompleted &&

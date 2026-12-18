@@ -23,6 +23,7 @@
   --color-carried-strong: var(--carried-strong);
   --color-finished-later: var(--finished-later);
   --color-dropped: var(--dropped);
+  --color-idea: var(--idea);
 }
 
 :root {
@@ -50,6 +51,7 @@
   --carried-strong: #46607a;
   --finished-later: #856638;
   --dropped: #91606b;
+  --idea: #7a4f83;
   --font-sans: "Inter", "Geist", system-ui, sans-serif;
   --font-serif: "Newsreader", "Source Serif 4", Georgia, serif;
   --font-hand: "Caveat", "Segoe Print", "Bradley Hand", cursive;
@@ -90,6 +92,7 @@
     --carried-strong: #a2b6c9;
     --finished-later: #c9a574;
     --dropped: #c98f9b;
+  --idea: #c39ccb;
     color-scheme: dark;
   }
 }
@@ -178,13 +181,17 @@ button:focus-visible,
   overflow-wrap: anywhere;
 }
 
-.bullet-text {
-  outline: none;
-}
-
+/* The caret is the focus mark on a task field, so the field itself never wears a
+   border, an outline or a shadow — not on :focus and not on :focus-visible. */
+.bullet-input,
+.bullet-text,
+.bullet-input:focus,
+.bullet-text:focus,
+.bullet-input:focus-visible,
 .bullet-text:focus-visible {
-  outline: 1px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline: none;
+  border: none;
+  box-shadow: none;
 }
 
 .task-check:focus-visible,

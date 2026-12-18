@@ -1,5 +1,6 @@
 import { estimatePromptTokens, toolModeMaxTokens } from '@shared/ai-budget'
 import { DEFAULT_CHAT_TIMEOUT_MS, DEFAULT_THINKING_MODE, type AiThinkingMode } from '@shared/ai-settings'
+import { parseLmModelList, type LmModelInfo } from '@shared/lm-host'
 import type { ToolDefinition } from '@shared/ai-tools'
 import type { AiConnectionResult } from '@shared/types'
 import { truncateToCharBudget } from './ai-parse'
@@ -116,6 +117,31 @@ export async function listModels(baseUrl: string, signal?: AbortSignal): Promise
     .map((entry) => (typeof entry === 'object' && entry !== null ? (entry as { id?: unknown }).id : undefined))
     .filter((id): id is string => typeof id === 'string')
   if (models.length === 0) return { ok: false, message: 'The server is running but no model is loaded' }
+  return { ok: true, models }
+}
+
+// The context lengths live on the v0 endpoint only. /v1/models gives ids and nothing else, so the app
+// asks the host root for what the server actually allocated.
+export async function listServerModels(
+  baseUrl: string,
+  signal?: AbortSignal,
+): Promise<{ ok: true; models: LmModelInfo[] } | { ok: false; message: string }> {
+  let url: string
+  try {
+    url = `${new URL(baseUrl).origin}/api/v0/models`
+  } catch {
+    return { ok: false, message: 'Invalid AI address' }
+  }
+  const fetched = await fetchChecked(url, { method: 'GET' }, MODELS_TIMEOUT_MS, signal)
+  if (!fetched.ok) return fetched
+  let payload: unknown
+  try {
+    payload = await fetched.response.json()
+  } catch (error) {
+    return { ok: false, message: `The server did not return a model list (${errorMessage(error)})` }
+  }
+  const models = parseLmModelList(payload)
+  if (models.length === 0) return { ok: false, message: 'This LM Studio build does not report context lengths' }
   return { ok: true, models }
 }
 
